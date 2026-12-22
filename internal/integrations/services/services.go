@@ -24,11 +24,18 @@ type Metric struct {
 }
 
 type Stream struct {
-	Title       string  `json:"title"`
-	User        string  `json:"user,omitempty"`
-	ProgressPct float64 `json:"progressPct"`
-	State       string  `json:"state,omitempty"`
-	MediaType   string  `json:"mediaType,omitempty"`
+	Title         string  `json:"title"`
+	Subtitle      string  `json:"subtitle,omitempty"`
+	User          string  `json:"user,omitempty"`
+	Player        string  `json:"player,omitempty"`
+	ProgressPct   float64 `json:"progressPct"`
+	ElapsedSec    int     `json:"elapsedSec,omitempty"`
+	DurationSec   int     `json:"durationSec,omitempty"`
+	State         string  `json:"state,omitempty"` // "playing", "paused", "buffering"
+	Decision      string  `json:"decision,omitempty"`
+	Quality       string  `json:"quality,omitempty"`
+	BandwidthMbps float64 `json:"bandwidthMbps,omitempty"`
+	MediaType     string  `json:"mediaType,omitempty"`
 }
 
 type Toggle struct {
@@ -286,16 +293,92 @@ func fetchPlex(ctx context.Context, c *http.Client, base, token string) Stats {
 		return Stats{Error: fmt.Sprintf("HTTP %d", resp.StatusCode)}
 	}
 	var mc struct {
-		Size int `xml:"size,attr"`
+		Size   int `xml:"size,attr"`
+		Videos []struct {
+			Title            string `xml:"title,attr"`
+			GrandparentTitle string `xml:"grandparentTitle,attr"`
+			ParentIndex      string `xml:"parentIndex,attr"`
+			Index            string `xml:"index,attr"`
+			Type             string `xml:"type,attr"`
+			DurationMs       int    `xml:"duration,attr"`
+			ViewOffsetMs     int    `xml:"viewOffset,attr"`
+			Year             string `xml:"year,attr"`
+			User             struct {
+				Title string `xml:"title,attr"`
+			} `xml:"User"`
+			Player struct {
+				State   string `xml:"state,attr"`
+				Title   string `xml:"title,attr"`
+				Product string `xml:"product,attr"`
+			} `xml:"Player"`
+			Media struct {
+				VideoResolution string `xml:"videoResolution,attr"`
+			} `xml:"Media"`
+			TranscodeSession struct {
+				VideoDecision string `xml:"videoDecision,attr"`
+			} `xml:"TranscodeSession"`
+		} `xml:"Video"`
 	}
 	if err := xml.NewDecoder(resp.Body).Decode(&mc); err != nil {
 		return Stats{Error: err.Error()}
 	}
-	return Stats{
+	out := Stats{
 		Metrics: []Metric{
 			{Label: "Streams", Value: strconv.Itoa(mc.Size), Accent: accentIfPos(mc.Size, "amber")},
 		},
 	}
+	for _, v := range mc.Videos {
+		title := v.Title
+		subtitle := v.Year
+		if v.GrandparentTitle != "" {
+			title = v.GrandparentTitle
+			if v.ParentIndex != "" && v.Index != "" {
+				subtitle = fmt.Sprintf("S%02sE%02s · %s", pad2(v.ParentIndex), pad2(v.Index), v.Title)
+			} else {
+				subtitle = v.Title
+			}
+		}
+		var pct float64
+		if v.DurationMs > 0 {
+			pct = float64(v.ViewOffsetMs) / float64(v.DurationMs) * 100
+		}
+		player := v.Player.Title
+		if player == "" {
+			player = v.Player.Product
+		}
+		decision := "Direct Play"
+		if strings.EqualFold(v.TranscodeSession.VideoDecision, "transcode") {
+			decision = "Transcode"
+		}
+		quality := v.Media.VideoResolution
+		if quality != "" && !strings.HasSuffix(strings.ToLower(quality), "p") && !strings.EqualFold(quality, "4k") {
+			quality = strings.ToUpper(quality)
+			if quality != "4K" && quality != "SD" {
+				quality += "p"
+			}
+		}
+		out.Streams = append(out.Streams, Stream{
+			Title:       title,
+			Subtitle:    subtitle,
+			User:        v.User.Title,
+			Player:      player,
+			ProgressPct: pct,
+			ElapsedSec:  v.ViewOffsetMs / 1000,
+			DurationSec: v.DurationMs / 1000,
+			State:       strings.ToLower(v.Player.State),
+			Decision:    decision,
+			Quality:     quality,
+			MediaType:   v.Type,
+		})
+	}
+	return out
+}
+
+func pad2(s string) string {
+	if len(s) == 1 {
+		return "0" + s
+	}
+	return s
 }
 
 func fetchTautulli(ctx context.Context, c *http.Client, base, key string) Stats {
@@ -305,13 +388,24 @@ func fetchTautulli(ctx context.Context, c *http.Client, base, key string) Stats 
 	var res struct {
 		Response struct {
 			Data struct {
-				StreamCount string `json:"stream_count"`
-				Sessions    []struct {
-					FullTitle       string `json:"full_title"`
-					User            string `json:"user"`
-					ProgressPercent string `json:"progress_percent"`
-					State           string `json:"state"`
-					MediaType       string `json:"media_type"`
+				StreamCount    any `json:"stream_count"`
+				TotalBandwidth any `json:"total_bandwidth"`
+				Sessions       []struct {
+					FullTitle                 string `json:"full_title"`
+					Title                     string `json:"title"`
+					GrandparentTitle          string `json:"grandparent_title"`
+					ParentMediaIndex          any    `json:"parent_media_index"`
+					MediaIndex                any    `json:"media_index"`
+					User                      string `json:"user"`
+					Player                    string `json:"player"`
+					ProgressPercent           any    `json:"progress_percent"`
+					ViewOffset                any    `json:"view_offset"`
+					Duration                  any    `json:"duration"`
+					State                     string `json:"state"`
+					TranscodeDecision         string `json:"transcode_decision"`
+					StreamVideoFullResolution string `json:"stream_video_full_resolution"`
+					Bandwidth                 any    `json:"bandwidth"`
+					MediaType                 string `json:"media_type"`
 				} `json:"sessions"`
 			} `json:"data"`
 		} `json:"response"`
@@ -321,22 +415,76 @@ func fetchTautulli(ctx context.Context, c *http.Client, base, key string) Stats 
 		return Stats{Error: err.Error()}
 	}
 	data := res.Response.Data
-	out := Stats{
-		Metrics: []Metric{
-			{Label: "Streams", Value: data.StreamCount, Accent: accentIfPos(len(data.Sessions), "amber")},
-		},
+	streamCount := toInt(data.StreamCount)
+	if streamCount == 0 && len(data.Sessions) > 0 {
+		streamCount = len(data.Sessions)
 	}
+	metrics := []Metric{
+		{Label: "Streams", Value: strconv.Itoa(streamCount), Accent: accentIfPos(streamCount, "amber")},
+	}
+	if bw := toFloat(data.TotalBandwidth); bw > 0 {
+		metrics = append(metrics, Metric{Label: "Bandwidth", Value: fmt.Sprintf("%.1f Mbps", bw/1000.0)})
+	}
+	out := Stats{Metrics: metrics}
 	for _, s := range data.Sessions {
-		pct, _ := strconv.ParseFloat(s.ProgressPercent, 64)
+		title := s.FullTitle
+		subtitle := ""
+		if s.GrandparentTitle != "" {
+			title = s.GrandparentTitle
+			ep := fmt.Sprintf("%v", s.MediaIndex)
+			se := fmt.Sprintf("%v", s.ParentMediaIndex)
+			if se != "" && se != "<nil>" && ep != "" && ep != "<nil>" {
+				subtitle = fmt.Sprintf("S%sE%s · %s", pad2(se), pad2(ep), s.Title)
+			} else {
+				subtitle = s.Title
+			}
+		}
+		decision := s.TranscodeDecision
+		if strings.EqualFold(decision, "direct play") {
+			decision = "Direct Play"
+		} else if strings.EqualFold(decision, "transcode") {
+			decision = "Transcode"
+		} else if strings.EqualFold(decision, "copy") {
+			decision = "Direct Stream"
+		}
+		bwMbps := 0.0
+		if kb := toFloat(s.Bandwidth); kb > 0 {
+			bwMbps = float64(int(kb/100.0+0.5)) / 10.0
+		}
 		out.Streams = append(out.Streams, Stream{
-			Title:       s.FullTitle,
-			User:        s.User,
-			ProgressPct: pct,
-			State:       s.State,
-			MediaType:   s.MediaType,
+			Title:         title,
+			Subtitle:      subtitle,
+			User:          s.User,
+			Player:        s.Player,
+			ProgressPct:   toFloat(s.ProgressPercent),
+			ElapsedSec:    int(toFloat(s.ViewOffset) / 1000.0),
+			DurationSec:   int(toFloat(s.Duration) / 1000.0),
+			State:         strings.ToLower(s.State),
+			Decision:      decision,
+			Quality:       s.StreamVideoFullResolution,
+			BandwidthMbps: bwMbps,
+			MediaType:     s.MediaType,
 		})
 	}
 	return out
+}
+
+func toFloat(v any) float64 {
+	switch x := v.(type) {
+	case float64:
+		return x
+	case int:
+		return float64(x)
+	case string:
+		f, _ := strconv.ParseFloat(strings.TrimSpace(x), 64)
+		return f
+	default:
+		return 0
+	}
+}
+
+func toInt(v any) int {
+	return int(toFloat(v))
 }
 
 func fetchAdGuard(ctx context.Context, c *http.Client, base, user, pass string) Stats {

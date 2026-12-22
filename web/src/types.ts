@@ -36,10 +36,24 @@ export interface QBitRulesConfig {
   trackerRules: TrackerRule[];
 }
 
+export type ThemeId = 'obsidian' | 'aurora' | 'nordic' | 'bento' | 'terminal' | 'daylight';
+export type CardStyle = 'glass' | 'solid' | 'minimal' | 'bento';
+export type Density = 'compact' | 'comfortable' | 'spacious';
+export type RadiusStyle = 'sharp' | 'rounded' | 'pill';
+export type HeaderStyle = 'full' | 'compact';
+
 export interface Settings {
   title: string;
   locale: string;
-  theme: 'aurora' | 'ocean' | 'ember' | string;
+  theme: ThemeId | string;
+  accent?: string;
+  cardStyle?: CardStyle;
+  density?: Density;
+  radius?: RadiusStyle;
+  headerStyle?: HeaderStyle;
+  showPingMs?: boolean;
+  showDescriptions?: boolean;
+  showGlow?: boolean;
   pingIntervalSec: number;
   statsIntervalSec: number;
   qbittorrentRules: QBitRulesConfig;
@@ -99,9 +113,16 @@ export interface Metric {
 
 export interface StreamItem {
   title: string;
+  subtitle?: string;
   user?: string;
+  player?: string;
   progressPct: number;
+  elapsedSec?: number;
+  durationSec?: number;
   state?: string;
+  decision?: string;
+  quality?: string;
+  bandwidthMbps?: number;
   mediaType?: string;
 }
 

@@ -1,8 +1,8 @@
-# dashboard-homelab
+# Luma (`dashboard-homelab`)
 
-Ultra-lightweight, SSD-friendly, self-hosted homelab dashboard with a **fully UI-configurable layout** and an **interactive qBittorrent torrent manager**.
+Ultra-lightweight, SSD-friendly, customizable self-hosted homelab dashboard with **6 live themes**, custom accents, card styles, rich **Plex / Tautulli** now-playing cards, and an **interactive qBittorrent torrent manager**.
 
-Built with **Go (stdlib only) + Preact + TypeScript** into a single `~10 MB` Docker image targeting **~15–25 MiB RAM**.
+Built with **Go (stdlib only) + Preact + TypeScript** into a single `~3.2 MB` compressed Docker image running at **~5 MiB RAM**.
 
 > **Zero database. Zero constant disk writes. Zero automatic torrent deletion.**
 

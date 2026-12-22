@@ -3,9 +3,23 @@ import { api } from './api';
 import { QBitView } from './components/QBitView';
 import { ServiceCard } from './components/ServiceCard';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
-import type { AppConfig, IntegrationMeta, StatusResponse } from './types';
+import type { AppConfig, IntegrationMeta, Settings, StatusResponse } from './types';
 
 const TORRENTS_TAB_ID = '__torrents__';
+
+function applyAppearance(s: Settings) {
+  document.title = s.title || 'Luma';
+  document.body.dataset.theme = s.theme || 'obsidian';
+  document.body.dataset.cardStyle = s.cardStyle || 'glass';
+  document.body.dataset.density = s.density || 'comfortable';
+  document.body.dataset.radius = s.radius || 'rounded';
+  document.body.dataset.glow = s.showGlow === false ? 'off' : 'on';
+  if (s.accent) {
+    document.documentElement.style.setProperty('--accent-a', s.accent);
+  } else {
+    document.documentElement.style.removeProperty('--accent-a');
+  }
+}
 
 export function App() {
   const [authReady, setAuthReady] = useState(false);
@@ -21,10 +35,9 @@ export function App() {
   const [qbitTargetId, setQbitTargetId] = useState<string>('');
 
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>('services');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [now, setNow] = useState(new Date());
 
-  // Check auth status on load
   useEffect(() => {
     api.authStatus()
       .then((res) => {
@@ -34,21 +47,18 @@ export function App() {
       .finally(() => setAuthReady(true));
   }, []);
 
-  // Load config + catalog once authenticated
   useEffect(() => {
     if (!authenticated) return;
     Promise.all([api.getConfig(), api.catalog()]).then(([cfg, cat]) => {
       setConfig(cfg);
       setCatalog(cat);
-      document.title = cfg.settings.title || 'Homelab Dashboard';
-      document.body.dataset.theme = cfg.settings.theme || 'aurora';
+      applyAppearance(cfg.settings);
       if (cfg.tabs.length > 0 && !activeTab) {
         setActiveTab(cfg.tabs[0].id);
       }
     });
   }, [authenticated]);
 
-  // Poll status while authenticated and document visible
   const loadStatus = async (force = false) => {
     if (!authenticated) return;
     try {
@@ -64,7 +74,8 @@ export function App() {
   useEffect(() => {
     if (!authenticated || !config) return;
     loadStatus(false);
-    const ms = Math.max(config.settings.statsIntervalSec || 15, 5) * 1000;
+    // Poll faster (6s) so SWR updates Plex/Tautulli & Glances smoothly with zero blocking!
+    const ms = Math.min(Math.max(config.settings.statsIntervalSec || 15, 5), 10) * 1000;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         loadStatus(false);
@@ -73,7 +84,6 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [authenticated, config?.settings.statsIntervalSec, config?.services.length]);
 
-  // Clock tick
   useEffect(() => {
     const t = window.setInterval(() => setNow(new Date()), 30000);
     return () => window.clearInterval(t);
@@ -111,7 +121,21 @@ export function App() {
     [config],
   );
 
-  const openSettings = (t: SettingsTab = 'services') => {
+  // Count active streams from Tautulli (prefer) or Plex for header badge
+  const activeStreams = useMemo(() => {
+    if (!status || !config) return 0;
+    const tautulli = config.services.find((s) => s.type === 'tautulli' && s.enabled);
+    if (tautulli && status.services[tautulli.id]?.stats?.streams?.length) {
+      return status.services[tautulli.id].stats!.streams!.length;
+    }
+    const plex = config.services.find((s) => s.type === 'plex' && s.enabled);
+    if (plex && status.services[plex.id]?.stats?.streams?.length) {
+      return status.services[plex.id].stats!.streams!.length;
+    }
+    return 0;
+  }, [status, config]);
+
+  const openSettings = (t: SettingsTab = 'appearance') => {
     setSettingsTab(t);
     setSettingsOpen(true);
   };
@@ -125,8 +149,8 @@ export function App() {
       <div class="login-screen">
         <form class="login-card" onSubmit={handleLogin}>
           <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10 }}>
-            <span class="brand-dot" />
-            <h1 style={{ margin: 0, fontSize: 20 }}>Homelab Dashboard</h1>
+            <span class="brand-mark">L</span>
+            <h1 style={{ margin: 0, fontSize: 22, letterSpacing: '-0.02em' }}>Luma</h1>
           </div>
           <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
             Enter your PIN to unlock (stays signed in for 30 days)
@@ -142,7 +166,7 @@ export function App() {
           />
           {loginErr && <div class="card-err">{loginErr}</div>}
           <button class="btn btn-primary" type="submit" style={{ padding: '10px 14px' }}>
-            Unlock Dashboard
+            Unlock Luma
           </button>
         </form>
       </div>
@@ -150,12 +174,13 @@ export function App() {
   }
 
   if (!config) {
-    return <div class="login-screen" style={{ color: 'var(--text-muted)' }}>Loading configuration…</div>;
+    return <div class="login-screen" style={{ color: 'var(--text-muted)' }}>Loading Luma…</div>;
   }
 
   const locale = config.settings.locale || 'en-US';
   const timeStr = now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
   const dateStr = now.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
+  const isCompactHeader = config.settings.headerStyle === 'compact';
 
   const currentGroups = config.groups
     .filter((g) => g.tabId === activeTab)
@@ -163,90 +188,83 @@ export function App() {
 
   return (
     <div class="app-shell">
-      {/* Header */}
-      <header class="header-glass">
-        <div class="header-left">
-          <div class="brand-row">
-            <div class="brand-title">
-              <span class="brand-dot" />
-              <span>{config.settings.title}</span>
-            </div>
-            <div class="header-actions">
-              <div class="clock-block" style={{ marginRight: 6 }}>
-                <div class="clock-time">{timeStr}</div>
-                <div style={{ fontSize: 11 }}>{dateStr}</div>
-              </div>
-              <button class="btn btn-icon" title="Refresh now" onClick={() => loadStatus(true)}>↻</button>
-              <button class="btn btn-icon" title="Settings" onClick={() => openSettings('services')}>⚙</button>
-              {pinEnabled && (
-                <button class="btn btn-icon" title="Lock dashboard" onClick={handleLogout}>⎋</button>
-              )}
-            </div>
+      <header class={`header-glass${isCompactHeader ? ' compact' : ''}`}>
+        <div class="brand-row">
+          <div class="brand-title">
+            <span class="brand-mark">L</span>
+            <span>{config.settings.title}</span>
+            {activeStreams > 0 && (
+              <span class="live-stream-pill">
+                ● {activeStreams} {activeStreams === 1 ? 'stream' : 'streams'}
+              </span>
+            )}
           </div>
-
-          {headerNodes.length > 0 && (
-            <div class="header-nodes">
-              {headerNodes.map((node) => {
-                const g = status?.services[node.id]?.glances;
-                return (
-                  <div class="header-node" key={node.id}>
-                    <span class="header-node-label">{node.name}</span>
-                    <span class="header-stat">
-                      <span class="header-stat-label">CPU</span>
-                      <span class="header-stat-val">{g && !g.error ? `${g.cpuPercent}%` : '—'}</span>
-                    </span>
-                    <span class="header-stat">
-                      <span class="header-stat-label">RAM</span>
-                      <span class="header-stat-val">{g && !g.error ? `${g.memPercent}%` : '—'}</span>
-                    </span>
-                    <span class="header-stat">
-                      <span class="header-stat-label">Temp</span>
-                      <span class="header-stat-val">{g && g.tempC ? `${g.tempC}°C` : '—'}</span>
-                    </span>
-                    {g?.disks?.slice(0, 2).map((d) => (
-                      <span class="header-stat" key={d.mount}>
-                        <span class="header-stat-label">{d.mount}</span>
-                        <span class="header-stat-val">{d.percent}%</span>
-                      </span>
-                    ))}
-                    {g?.uptime && (
-                      <span class="header-stat">
-                        <span class="header-stat-label">Up</span>
-                        <span class="header-stat-val">{g.uptime}</span>
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
+          <div class="header-actions">
+            <div class="clock-block">
+              <div class="clock-time">{timeStr}</div>
+              <div style={{ fontSize: 11 }}>{dateStr}</div>
             </div>
-          )}
+            <button class="btn btn-icon" title="Refresh now" onClick={() => loadStatus(true)}>↻</button>
+            <button class="btn btn-icon" title="Customize & Settings" onClick={() => openSettings('appearance')}>⚙</button>
+            {pinEnabled && (
+              <button class="btn btn-icon" title="Lock" onClick={handleLogout}>⎋</button>
+            )}
+          </div>
         </div>
+
+        {!isCompactHeader && headerNodes.length > 0 && (
+          <div class="header-nodes">
+            {headerNodes.map((node) => {
+              const g = status?.services[node.id]?.glances;
+              return (
+                <div class="header-node" key={node.id}>
+                  <span class="header-node-label">{node.name}</span>
+                  <span class="header-stat">
+                    <span class="header-stat-label">CPU</span>
+                    <span class="header-stat-val">{g && !g.error ? `${g.cpuPercent}%` : '—'}</span>
+                  </span>
+                  <span class="header-stat">
+                    <span class="header-stat-label">RAM</span>
+                    <span class="header-stat-val">{g && !g.error ? `${g.memPercent}%` : '—'}</span>
+                  </span>
+                  <span class="header-stat">
+                    <span class="header-stat-label">Temp</span>
+                    <span class="header-stat-val">{g && g.tempC ? `${g.tempC}°C` : '—'}</span>
+                  </span>
+                  {g?.disks?.slice(0, 2).map((d) => (
+                    <span class="header-stat" key={d.mount}>
+                      <span class="header-stat-label">{d.mount}</span>
+                      <span class="header-stat-val">{d.percent}%</span>
+                    </span>
+                  ))}
+                  {g?.uptime && (
+                    <span class="header-stat">
+                      <span class="header-stat-label">Up</span>
+                      <span class="header-stat-val">{g.uptime}</span>
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </header>
 
-      {/* Pill Navigation Tabs */}
       <nav class="tabs-wrap">
         <div class="tabs-pill">
           {sortedTabs.map((t) => (
-            <button
-              key={t.id}
-              class={`tab-btn${activeTab === t.id ? ' active' : ''}`}
-              onClick={() => setActiveTab(t.id)}
-            >
+            <button key={t.id} class={`tab-btn${activeTab === t.id ? ' active' : ''}`} onClick={() => setActiveTab(t.id)}>
               {t.name}
             </button>
           ))}
           {qbitServices.length > 0 && (
-            <button
-              class={`tab-btn${activeTab === TORRENTS_TAB_ID ? ' active' : ''}`}
-              onClick={() => setActiveTab(TORRENTS_TAB_ID)}
-            >
+            <button class={`tab-btn${activeTab === TORRENTS_TAB_ID ? ' active' : ''}`} onClick={() => setActiveTab(TORRENTS_TAB_ID)}>
               Torrents
             </button>
           )}
         </div>
       </nav>
 
-      {/* Main Content */}
       {activeTab === TORRENTS_TAB_ID ? (
         <QBitView
           qbitServices={qbitServices}
@@ -257,7 +275,7 @@ export function App() {
         <div class="empty-state">
           <h2 style={{ margin: 0 }}>Welcome to {config.settings.title}</h2>
           <p style={{ margin: 0, maxWidth: 420, fontSize: 13.5, color: 'var(--text-muted)' }}>
-            Everything is configured straight from the interface — no YAML editing required. Add your first service or integration to get started.
+            Everything is configured straight from the interface — no YAML editing required. Add your first service or customize your theme.
           </p>
           <button class="btn btn-primary" onClick={() => openSettings('services')}>
             + Add First Service
@@ -278,6 +296,8 @@ export function App() {
                     key={svc.id}
                     service={svc}
                     status={status?.services[svc.id]}
+                    showPingMs={config.settings.showPingMs !== false}
+                    showDescriptions={config.settings.showDescriptions !== false}
                     onRefresh={() => loadStatus(true)}
                     onOpenTorrents={(id) => {
                       setQbitTargetId(id);
@@ -291,17 +311,16 @@ export function App() {
         })
       )}
 
-      {/* Settings Modal */}
       {settingsOpen && (
         <SettingsModal
           config={config}
           catalog={catalog}
           initialTab={settingsTab}
+          onPreviewAppearance={applyAppearance}
           onClose={() => setSettingsOpen(false)}
           onSaved={(next) => {
             setConfig(next);
-            document.title = next.settings.title || 'Homelab Dashboard';
-            document.body.dataset.theme = next.settings.theme || 'aurora';
+            applyAppearance(next.settings);
             if (next.tabs.length > 0 && activeTab !== TORRENTS_TAB_ID && !next.tabs.some((t) => t.id === activeTab)) {
               setActiveTab(next.tabs[0].id);
             }

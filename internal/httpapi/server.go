@@ -22,22 +22,29 @@ import (
 )
 
 type Server struct {
-	store   *config.Store
-	auth    *auth.Manager
-	cache   *cache.TTLCache
-	ring    *cache.RingSeries
-	skipTLS bool
-	mux     *http.ServeMux
+	store      *config.Store
+	auth       *auth.Manager
+	cache      *cache.TTLCache
+	ring       *cache.RingSeries
+	skipTLS    bool
+	mux        *http.ServeMux
+	swrMu      sync.Mutex
+	lastStatus map[string]serviceStatusDTO
+	lastAt     map[string]time.Time
+	inflight   map[string]bool
 }
 
 func NewServer(store *config.Store, authMgr *auth.Manager, skipTLS bool) *Server {
 	s := &Server{
-		store:   store,
-		auth:    authMgr,
-		cache:   cache.NewTTLCache(),
-		ring:    cache.NewRingSeries(48),
-		skipTLS: skipTLS,
-		mux:     http.NewServeMux(),
+		store:      store,
+		auth:       authMgr,
+		cache:      cache.NewTTLCache(),
+		ring:       cache.NewRingSeries(48),
+		skipTLS:    skipTLS,
+		mux:        http.NewServeMux(),
+		lastStatus: make(map[string]serviceStatusDTO),
+		lastAt:     make(map[string]time.Time),
+		inflight:   make(map[string]bool),
 	}
 	s.routes()
 	return s
@@ -169,11 +176,14 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.cache.Clear()
+	s.swrMu.Lock()
+	clear(s.lastAt)
+	s.swrMu.Unlock()
 	writeJSON(w, http.StatusOK, s.store.GetMasked(false))
 }
 
 func (s *Server) handleExportConfig(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Disposition", `attachment; filename="dashboard-homelab-config.json"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="luma-config.json"`)
 	writeJSON(w, http.StatusOK, s.store.GetMasked(true))
 }
 
@@ -188,6 +198,9 @@ func (s *Server) handleImportConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.cache.Clear()
+	s.swrMu.Lock()
+	clear(s.lastAt)
+	s.swrMu.Unlock()
 	writeJSON(w, http.StatusOK, s.store.GetMasked(false))
 }
 
@@ -201,8 +214,7 @@ type serviceStatusDTO struct {
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	cfg := s.store.Get()
 	force := r.URL.Query().Get("force") == "1"
-	pingTTL := time.Duration(cfg.Settings.PingIntervalSec) * time.Second
-	statsTTL := time.Duration(cfg.Settings.StatsIntervalSec) * time.Second
+	baseStatsTTL := time.Duration(cfg.Settings.StatsIntervalSec) * time.Second
 
 	enabled := make([]config.Service, 0, len(cfg.Services))
 	for _, svc := range cfg.Services {
@@ -211,54 +223,97 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	results := make(map[string]serviceStatusDTO, len(enabled))
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 6) // bound concurrency to stay ultra-light
+	if force {
+		s.refreshBatch(r.Context(), enabled, cfg.Settings.QBitRules, 4*time.Second)
+	} else {
+		// Stale-while-revalidate: serve immediately from RAM, refresh stale services asynchronously.
+		var stale []config.Service
+		var cold []config.Service
+		now := time.Now()
+		s.swrMu.Lock()
+		for _, svc := range enabled {
+			ttl := baseStatsTTL
+			if svc.Type == "plex" || svc.Type == "tautulli" {
+				if ttl > 6*time.Second {
+					ttl = 6 * time.Second
+				}
+			} else if svc.Type == "link" {
+				ttl = time.Duration(cfg.Settings.PingIntervalSec) * time.Second
+			}
+			_, has := s.lastStatus[svc.ID]
+			if !has {
+				cold = append(cold, svc)
+			} else if now.Sub(s.lastAt[svc.ID]) >= ttl && !s.inflight[svc.ID] {
+				stale = append(stale, svc)
+			}
+		}
+		s.swrMu.Unlock()
 
+		// On very first boot, do a quick bounded parallel warm-up for media/local nodes only.
+		if len(cold) > 0 {
+			s.refreshBatch(r.Context(), cold, cfg.Settings.QBitRules, 2200*time.Millisecond)
+		}
+		if len(stale) > 0 {
+			go s.refreshBatch(context.Background(), stale, cfg.Settings.QBitRules, 5*time.Second)
+		}
+	}
+
+	s.swrMu.Lock()
+	results := make(map[string]serviceStatusDTO, len(enabled))
 	for _, svc := range enabled {
+		if dto, ok := s.lastStatus[svc.ID]; ok {
+			results[svc.ID] = dto
+		}
+	}
+	s.swrMu.Unlock()
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"services":  results,
+		"timestamp": time.Now().Unix(),
+	})
+}
+
+func (s *Server) refreshBatch(parent context.Context, list []config.Service, rules config.QBitRulesConfig, perTimeout time.Duration) {
+	if len(list) == 0 {
+		return
+	}
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+	for _, svc := range list {
+		s.swrMu.Lock()
+		if s.inflight[svc.ID] {
+			s.swrMu.Unlock()
+			continue
+		}
+		s.inflight[svc.ID] = true
+		s.swrMu.Unlock()
+
 		resolved, ok := s.store.FindService(svc.ID)
 		if !ok {
+			s.swrMu.Lock()
+			delete(s.inflight, svc.ID)
+			s.swrMu.Unlock()
 			continue
 		}
 		wg.Add(1)
 		go func(svc config.Service) {
 			defer wg.Done()
 			sem <- struct{}{}
-			defer func() { <-sem }()
+			defer func() {
+				<-sem
+				s.swrMu.Lock()
+				delete(s.inflight, svc.ID)
+				s.swrMu.Unlock()
+			}()
 
-			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(parent, perTimeout)
 			defer cancel()
 
 			dto := serviceStatusDTO{ID: svc.ID}
+			dto.Ping = ping.Check(ctx, svc.URL, svc.PingHost, s.skipTLS)
 
-			// Ping
-			pKey := "ping:" + svc.ID
-			if !force {
-				if v, ok := s.cache.Get(pKey); ok {
-					dto.Ping = v.(ping.Result)
-				} else {
-					p := ping.Check(ctx, svc.URL, svc.PingHost, s.skipTLS)
-					s.cache.Set(pKey, p, pingTTL)
-					dto.Ping = p
-				}
-			} else {
-				p := ping.Check(ctx, svc.URL, svc.PingHost, s.skipTLS)
-				s.cache.Set(pKey, p, pingTTL)
-				dto.Ping = p
-			}
-
-			// Stats / Glances
 			switch svc.Type {
 			case "glances":
-				gKey := "glances:" + svc.ID
-				if !force {
-					if v, ok := s.cache.Get(gKey); ok {
-						gs := v.(glances.Snapshot)
-						dto.Glances = &gs
-						break
-					}
-				}
 				apiURL := svc.Options["apiUrl"]
 				if apiURL == "" {
 					apiURL = svc.URL
@@ -277,47 +332,23 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 					ServiceID:      svc.ID,
 					SkipTLS:        s.skipTLS,
 				}, s.ring)
-				s.cache.Set(gKey, gs, statsTTL)
 				dto.Glances = &gs
 			case "link":
-				// Link cards only need ping
 			case "qbittorrent":
-				qKey := "qbit-summary:" + svc.ID
-				if !force {
-					if v, ok := s.cache.Get(qKey); ok {
-						st := v.(services.Stats)
-						dto.Stats = &st
-						break
-					}
-				}
-				st := s.fetchQBitCardSummary(ctx, svc, cfg.Settings.QBitRules)
-				s.cache.Set(qKey, st, statsTTL)
+				st := s.fetchQBitCardSummary(ctx, svc, rules)
 				dto.Stats = &st
 			default:
-				stKey := "stats:" + svc.ID
-				if !force {
-					if v, ok := s.cache.Get(stKey); ok {
-						st := v.(services.Stats)
-						dto.Stats = &st
-						break
-					}
-				}
 				st := services.FetchStats(ctx, svc, s.skipTLS)
-				s.cache.Set(stKey, st, statsTTL)
 				dto.Stats = &st
 			}
 
-			mu.Lock()
-			results[svc.ID] = dto
-			mu.Unlock()
+			s.swrMu.Lock()
+			s.lastStatus[svc.ID] = dto
+			s.lastAt[svc.ID] = time.Now()
+			s.swrMu.Unlock()
 		}(resolved)
 	}
 	wg.Wait()
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"services":  results,
-		"timestamp": time.Now().Unix(),
-	})
 }
 
 func (s *Server) fetchQBitCardSummary(ctx context.Context, svc config.Service, rules config.QBitRulesConfig) services.Stats {
@@ -366,6 +397,9 @@ func (s *Server) handleServiceAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.cache.DeletePrefix("stats:" + id)
+	s.swrMu.Lock()
+	delete(s.lastAt, id)
+	s.swrMu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
@@ -451,6 +485,9 @@ func (s *Server) handleQBitAction(action string) http.HandlerFunc {
 			return
 		}
 		s.cache.DeletePrefix("qbit-summary:" + svc.ID)
+		s.swrMu.Lock()
+		delete(s.lastAt, svc.ID)
+		s.swrMu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	}
 }
@@ -481,6 +518,9 @@ func (s *Server) handleQBitDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.cache.DeletePrefix("qbit-summary:" + svc.ID)
+	s.swrMu.Lock()
+	delete(s.lastAt, svc.ID)
+	s.swrMu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":      "ok",
 		"deleted":     len(body.Hashes),

@@ -36,13 +36,23 @@ type Config struct {
 }
 
 type Settings struct {
-	Title            string           `json:"title"`
-	Locale           string           `json:"locale"`
-	Theme            string           `json:"theme"`
-	PingIntervalSec  int              `json:"pingIntervalSec"`
-	StatsIntervalSec int              `json:"statsIntervalSec"`
-	QBitRules        QBitRulesConfig  `json:"qbittorrentRules"`
+	Title            string          `json:"title"`
+	Locale           string          `json:"locale"`
+	Theme            string          `json:"theme"`
+	Accent           string          `json:"accent,omitempty"`
+	CardStyle        string          `json:"cardStyle,omitempty"`   // "glass", "solid", "minimal", "bento"
+	Density          string          `json:"density,omitempty"`     // "compact", "comfortable", "spacious"
+	Radius           string          `json:"radius,omitempty"`      // "sharp", "rounded", "pill"
+	HeaderStyle      string          `json:"headerStyle,omitempty"` // "full", "compact"
+	ShowPingMs       *bool           `json:"showPingMs,omitempty"`
+	ShowDescriptions *bool           `json:"showDescriptions,omitempty"`
+	ShowGlow         *bool           `json:"showGlow,omitempty"`
+	PingIntervalSec  int             `json:"pingIntervalSec"`
+	StatsIntervalSec int             `json:"statsIntervalSec"`
+	QBitRules        QBitRulesConfig `json:"qbittorrentRules"`
 }
+
+func boolPtr(v bool) *bool { return &v }
 
 type QBitRulesConfig struct {
 	MinRatio        float64       `json:"minRatio"`
@@ -97,9 +107,17 @@ type Service struct {
 func DefaultConfig() Config {
 	return Config{
 		Settings: Settings{
-			Title:            "Homelab Dashboard",
+			Title:            "Luma",
 			Locale:           "es-CL",
-			Theme:            "aurora",
+			Theme:            "obsidian",
+			Accent:           "",
+			CardStyle:        "glass",
+			Density:          "comfortable",
+			Radius:           "rounded",
+			HeaderStyle:      "full",
+			ShowPingMs:       boolPtr(true),
+			ShowDescriptions: boolPtr(true),
+			ShowGlow:         boolPtr(true),
 			PingIntervalSec:  30,
 			StatsIntervalSec: 15,
 			QBitRules: QBitRulesConfig{
@@ -131,13 +149,42 @@ func DefaultConfig() Config {
 
 func Normalize(c *Config) {
 	if c.Settings.Title == "" {
-		c.Settings.Title = "Homelab Dashboard"
+		c.Settings.Title = "Luma"
 	}
 	if c.Settings.Locale == "" {
 		c.Settings.Locale = "en-US"
 	}
 	if c.Settings.Theme == "" {
-		c.Settings.Theme = "aurora"
+		c.Settings.Theme = "obsidian"
+	}
+	switch c.Settings.CardStyle {
+	case "glass", "solid", "minimal", "bento":
+	default:
+		c.Settings.CardStyle = "glass"
+	}
+	switch c.Settings.Density {
+	case "compact", "comfortable", "spacious":
+	default:
+		c.Settings.Density = "comfortable"
+	}
+	switch c.Settings.Radius {
+	case "sharp", "rounded", "pill":
+	default:
+		c.Settings.Radius = "rounded"
+	}
+	switch c.Settings.HeaderStyle {
+	case "full", "compact":
+	default:
+		c.Settings.HeaderStyle = "full"
+	}
+	if c.Settings.ShowPingMs == nil {
+		c.Settings.ShowPingMs = boolPtr(true)
+	}
+	if c.Settings.ShowDescriptions == nil {
+		c.Settings.ShowDescriptions = boolPtr(true)
+	}
+	if c.Settings.ShowGlow == nil {
+		c.Settings.ShowGlow = boolPtr(true)
 	}
 	if c.Settings.PingIntervalSec < 10 {
 		c.Settings.PingIntervalSec = 30

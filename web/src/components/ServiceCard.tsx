@@ -1,22 +1,79 @@
 import { useState } from 'preact/hooks';
 import { api, formatSpeed } from '../api';
-import type { Service, ServiceStatus } from '../types';
+import type { Service, ServiceStatus, StreamItem } from '../types';
+import { ServiceIcon } from './ServiceIcon';
 import { Sparkline } from './Sparkline';
 
 interface Props {
   service: Service;
   status?: ServiceStatus;
+  showPingMs?: boolean;
+  showDescriptions?: boolean;
   onRefresh: () => void;
   onOpenTorrents?: (serviceId: string) => void;
 }
 
-function badgeText(svc: Service): string {
-  const words = svc.name.trim().split(/\s+/);
-  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
-  return svc.name.slice(0, 2).toUpperCase();
+function fmtTime(sec?: number): string {
+  if (!sec || sec <= 0) return '';
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export function ServiceCard({ service, status, onRefresh, onOpenTorrents }: Props) {
+function StreamCard({ stream }: { stream: StreamItem }) {
+  const st = (stream.state || 'playing').toLowerCase();
+  const isPaused = st === 'paused';
+  const isBuff = st === 'buffering';
+  const stateLabel = isPaused ? 'Paused' : isBuff ? 'Buffering' : 'Playing';
+  const stateClass = isPaused ? 'paused' : isBuff ? 'buffering' : 'playing';
+  const pct = Math.min(Math.max(stream.progressPct || 0, 0), 100);
+  const elapsed = fmtTime(stream.elapsedSec);
+  const dur = fmtTime(stream.durationSec);
+
+  return (
+    <div class={`np-card np-${stateClass}`}>
+      <div class="np-top">
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div class="np-title" title={stream.title}>{stream.title}</div>
+          {stream.subtitle && <div class="np-sub" title={stream.subtitle}>{stream.subtitle}</div>}
+        </div>
+        <span class={`np-state np-state-${stateClass}`}>
+          {isPaused ? '⏸' : isBuff ? '◌' : '▶'} {stateLabel}
+        </span>
+      </div>
+      <div class="np-meta">
+        {stream.user && <span class="np-chip np-user">@{stream.user}</span>}
+        {stream.player && <span class="np-chip">{stream.player}</span>}
+        {stream.decision && (
+          <span class={`np-chip ${stream.decision.toLowerCase().includes('transcode') ? 'np-warn' : 'np-ok'}`}>
+            {stream.decision}
+          </span>
+        )}
+        {stream.quality && <span class="np-chip">{stream.quality}</span>}
+        {stream.bandwidthMbps ? <span class="np-chip">{stream.bandwidthMbps.toFixed(1)} Mbps</span> : null}
+      </div>
+      <div class="np-progress-row">
+        <div class="np-track">
+          <div class={`np-fill np-fill-${stateClass}`} style={{ width: `${pct}%` }} />
+        </div>
+        <span class="np-time">
+          {elapsed && dur ? `${elapsed} / ${dur}` : `${Math.round(pct)}%`}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function ServiceCard({
+  service,
+  status,
+  showPingMs = true,
+  showDescriptions = true,
+  onRefresh,
+  onOpenTorrents,
+}: Props) {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const colorClass = `c-${service.color || 'slate'}`;
   const ping = status?.ping;
@@ -50,15 +107,19 @@ export function ServiceCard({ service, status, onRefresh, onOpenTorrents }: Prop
           rel={isExternal ? 'noopener noreferrer' : undefined}
           style={{ flex: 1 }}
         >
-          <div class={`card-badge ${colorClass}`}>{badgeText(service)}</div>
+          <div class={`card-badge ${colorClass}`}>
+            <ServiceIcon service={service} />
+          </div>
           <div style={{ minWidth: 0 }}>
             <div class="card-name">{service.name}</div>
-            {service.description && <div class="card-desc">{service.description}</div>}
+            {showDescriptions && service.description && (
+              <div class="card-desc">{service.description}</div>
+            )}
           </div>
         </a>
-        <div class="ping-pill" title={ping ? (ping.online ? 'Online' : 'Offline') : 'Checking...'}>
+        <div class="ping-pill" title={ping ? (ping.online ? `Online (${ping.latencyMs}ms)` : 'Offline') : 'Checking...'}>
           <span class={`ping-dot ${ping ? (ping.online ? 'online' : 'offline') : ''}`} />
-          {ping?.online ? `${ping.latencyMs}ms` : ping ? 'off' : '…'}
+          {showPingMs && (ping?.online ? `${ping.latencyMs}ms` : ping ? 'off' : '')}
         </div>
       </div>
 
@@ -70,15 +131,15 @@ export function ServiceCard({ service, status, onRefresh, onOpenTorrents }: Prop
                 <span>CPU</span>
                 <span class="monitor-mini-val">{glances.cpuPercent}%</span>
               </div>
-              <Sparkline values={glances.cpuHistory} color="#818cf8" max={100} />
+              <Sparkline values={glances.cpuHistory} color="var(--accent-a)" max={100} />
             </div>
             <div class="monitor-mini">
               <div class="monitor-mini-top">
                 <span>RAM</span>
                 <span class="monitor-mini-val">{glances.memPercent}%</span>
               </div>
-              <Sparkline values={glances.memHistory} color="#2dd4bf" max={100} />
-              <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+              <Sparkline values={glances.memHistory} color="var(--accent-b)" max={100} />
+              <div class="monitor-sub">
                 {glances.memUsedGB} / {glances.memTotalGB} GB
               </div>
             </div>
@@ -103,7 +164,7 @@ export function ServiceCard({ service, status, onRefresh, onOpenTorrents }: Prop
                     style={{ width: `${Math.min(d.percent, 100)}%` }}
                   />
                 </div>
-                <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                <div class="monitor-sub">
                   {d.usedGB} / {d.sizeGB} GB
                 </div>
               </div>
@@ -112,8 +173,8 @@ export function ServiceCard({ service, status, onRefresh, onOpenTorrents }: Prop
               <div class="monitor-mini-top">
                 <span>Net {glances.netIface || ''}</span>
               </div>
-              <div style={{ fontSize: 12, fontWeight: 600 }}>↓ {formatSpeed(glances.netRxBps)}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>↑ {formatSpeed(glances.netTxBps)}</div>
+              <div class="mono-num" style={{ fontSize: 12, fontWeight: 600 }}>↓ {formatSpeed(glances.netRxBps)}</div>
+              <div class="mono-num monitor-sub">↑ {formatSpeed(glances.netTxBps)}</div>
             </div>
           </div>
           {glances.containers && glances.containers.length > 0 && (
@@ -137,7 +198,7 @@ export function ServiceCard({ service, status, onRefresh, onOpenTorrents }: Prop
         <div class="metrics-row">
           {stats.metrics.map((m) => (
             <div class="metric-box" key={m.label}>
-              <div class={`metric-val ${m.accent || ''}`}>{m.value}</div>
+              <div class={`metric-val mono-num ${m.accent || ''}`}>{m.value}</div>
               <div class="metric-lbl">{m.label}</div>
             </div>
           ))}
@@ -147,16 +208,7 @@ export function ServiceCard({ service, status, onRefresh, onOpenTorrents }: Prop
       {stats?.streams && stats.streams.length > 0 && (
         <div class="stream-list">
           {stats.streams.map((st, idx) => (
-            <div class="stream-item" key={idx}>
-              <div class="stream-bar" style={{ width: `${Math.min(Math.max(st.progressPct, 2), 100)}%` }} />
-              <div class="stream-content">
-                <span class="stream-title">{st.title}</span>
-                <span style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                  {st.user ? `${st.user} · ` : ''}
-                  {Math.round(st.progressPct)}%
-                </span>
-              </div>
-            </div>
+            <StreamCard key={idx} stream={st} />
           ))}
         </div>
       )}
