@@ -98,10 +98,10 @@ export function RightSidebar({ services, status, sidebar, t, onRefresh }: Props)
               streams.every((s) => (s.state || '').toLowerCase() === 'paused') ? (
                 <span class="cmd-pill warn">⏸ {t.paused}</span>
               ) : (
-                <span class="cmd-pill ok">● {t.playing}</span>
+                <span class="cmd-pill ok">● {t.liveBadge}</span>
               )
             ) : (
-              <span class="cmd-pill">Idle</span>
+              <span class="cmd-pill">{t.idleBadge}</span>
             )}
           </div>
           {streams.length > 0 ? (

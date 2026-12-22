@@ -38,6 +38,8 @@ const EN = {
   // Service card
   playing: 'Playing',
   paused: 'Paused',
+  liveBadge: 'Live',
+  idleBadge: 'Idle',
   buffering: 'Buffering',
   active: 'Active',
   pause: 'Pause',
@@ -303,6 +305,8 @@ const ES: typeof EN = {
   addFirstSvc: '+ Agregar primer servicio',
   playing: 'Reproduciendo',
   paused: 'Pausado',
+  liveBadge: 'En vivo',
+  idleBadge: 'Inactivo',
   buffering: 'Cargando',
   active: 'Activa',
   pause: 'Pausar',

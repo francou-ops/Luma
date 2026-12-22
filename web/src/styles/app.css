@@ -801,22 +801,38 @@ body[data-layout-mode='command'][data-theme='daylight'] .tab-btn.active {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+  overflow: hidden;
 }
 .cmd-side-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
   font-size: 10.5px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-muted);
 }
+.cmd-side-head > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmd-side-head .cmd-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 2px 9px;
+  letter-spacing: 0.04em;
+}
 
 .cmd-np-box {
   display: flex;
   gap: 11px;
-  align-items: center;
+  align-items: flex-start;
   padding: 10px;
   border-radius: 12px;
   background: var(--surface-deep);
