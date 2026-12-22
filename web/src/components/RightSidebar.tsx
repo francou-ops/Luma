@@ -153,7 +153,7 @@ export function RightSidebar({ services, status, sidebar, t, onRefresh }: Props)
               );
             })
           ) : (
-            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>No active streams right now.</div>
+            <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{t.noActiveStreams}</div>
           )}
         </div>
       )}

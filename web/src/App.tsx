@@ -20,6 +20,8 @@ function applyAppearance(s: Settings) {
   document.body.dataset.cardStyle = s.cardStyle || 'glass';
   document.body.dataset.layoutMode = s.layoutMode || 'classic';
   document.body.dataset.density = s.density || 'comfortable';
+  document.body.dataset.fontScale = s.fontScale || 'md';
+  document.body.dataset.iconSize = s.iconSize || 'md';
   document.body.dataset.radius = s.radius || 'rounded';
   document.body.dataset.glow = s.showGlow === false ? 'off' : 'on';
   const root = document.documentElement.style;

@@ -131,6 +131,8 @@ export type ThemeId = 'obsidian' | 'aurora' | 'nordic' | 'bento' | 'terminal' | 
 export type CardStyle = 'glass' | 'solid' | 'minimal' | 'bento';
 export type LayoutMode = 'classic' | 'tiles' | 'command';
 export type Density = 'compact' | 'comfortable' | 'spacious';
+export type FontScale = 'sm' | 'md' | 'lg' | 'xl';
+export type IconSize = 'sm' | 'md' | 'lg';
 export type RadiusStyle = 'sharp' | 'rounded' | 'pill';
 export type HeaderStyle = 'full' | 'compact';
 
@@ -162,6 +164,8 @@ export interface Settings {
   layoutMode?: LayoutMode;
   sidebar?: SidebarConfig;
   density?: Density;
+  fontScale?: FontScale;
+  iconSize?: IconSize;
   radius?: RadiusStyle;
   headerStyle?: HeaderStyle;
   showPingMs?: boolean;

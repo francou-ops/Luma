@@ -63,6 +63,8 @@ type Settings struct {
 	Density          string             `json:"density,omitempty"`     // "compact", "comfortable", "spacious"
 	Radius           string             `json:"radius,omitempty"`      // "sharp", "rounded", "pill"
 	HeaderStyle      string             `json:"headerStyle,omitempty"` // "full", "compact"
+	FontScale        string             `json:"fontScale,omitempty"`   // "sm", "md", "lg", "xl"
+	IconSize         string             `json:"iconSize,omitempty"`    // "sm", "md", "lg"
 	ShowPingMs       *bool              `json:"showPingMs,omitempty"`
 	ShowDescriptions *bool              `json:"showDescriptions,omitempty"`
 	ShowGlow         *bool              `json:"showGlow,omitempty"`
@@ -253,6 +255,16 @@ func Normalize(c *Config) {
 	case "compact", "comfortable", "spacious":
 	default:
 		c.Settings.Density = "comfortable"
+	}
+	switch c.Settings.FontScale {
+	case "sm", "md", "lg", "xl":
+	default:
+		c.Settings.FontScale = "md"
+	}
+	switch c.Settings.IconSize {
+	case "sm", "md", "lg":
+	default:
+		c.Settings.IconSize = "md"
 	}
 	switch c.Settings.Radius {
 	case "sharp", "rounded", "pill":

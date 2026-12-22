@@ -7,7 +7,9 @@ import type {
   CleanupRule,
   CleanupRulesConfig,
   Density,
+  FontScale,
   HeaderStyle,
+  IconSize,
   IntegrationMeta,
   Lang,
   LayoutMode,
@@ -306,6 +308,23 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
                     <option value="compact">{t.densityCompact}</option>
                     <option value="comfortable">{t.densityComfortable}</option>
                     <option value="spacious">{t.densitySpacious}</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>{t.fontSizeLabel}</label>
+                  <select class="select" value={draft.settings.fontScale || 'md'} onChange={(e) => updateSettings({ fontScale: (e.target as HTMLSelectElement).value as FontScale }, true)}>
+                    <option value="sm">{t.sizeSm} (90%)</option>
+                    <option value="md">{t.sizeMd} (100%)</option>
+                    <option value="lg">{t.sizeLg} (112%)</option>
+                    <option value="xl">{t.sizeXl} (124%)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>{t.iconSizeLabel}</label>
+                  <select class="select" value={draft.settings.iconSize || 'md'} onChange={(e) => updateSettings({ iconSize: (e.target as HTMLSelectElement).value as IconSize }, true)}>
+                    <option value="sm">{t.sizeSm}</option>
+                    <option value="md">{t.sizeMd}</option>
+                    <option value="lg">{t.sizeLg}</option>
                   </select>
                 </div>
                 <div class="field">
