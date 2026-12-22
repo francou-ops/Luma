@@ -184,6 +184,16 @@ func Catalog() []IntegrationMeta {
 			},
 		},
 		{
+			Type: "domainssl", Label: "Domain / SSL", Category: "Network",
+			Description: "Shows domain expiry (via RDAP) and TLS certificate expiry days.",
+			DefaultIcon: "globe", DefaultColor: "green",
+			Fields: []FieldDef{
+				{Key: "domain", Label: "Domain name", Placeholder: "example.org", Kind: "text", Required: true},
+				{Key: "tlsHost", Label: "TLS endpoint (optional)", Placeholder: "192.168.1.10:443 (defaults to domain:443)", Kind: "text"},
+				{Key: "tlsServerName", Label: "TLS SNI hostname (optional)", Placeholder: "sub.example.org (defaults to domain)", Kind: "text"},
+			},
+		},
+		{
 			Type: "customapi", Label: "Custom JSON API", Category: "General",
 			Description: "Poll any JSON endpoint and map fields (e.g. SubManager, MediaShare).",
 			DefaultIcon: "api", DefaultColor: "sky",

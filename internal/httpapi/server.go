@@ -237,6 +237,8 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 				if ttl > 6*time.Second {
 					ttl = 6 * time.Second
 				}
+			} else if svc.Type == "domainssl" {
+				ttl = 6 * time.Hour
 			} else if svc.Type == "link" {
 				ttl = time.Duration(cfg.Settings.PingIntervalSec) * time.Second
 			}

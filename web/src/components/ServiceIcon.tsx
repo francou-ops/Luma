@@ -152,11 +152,11 @@ export function ServiceIcon({ service }: { service: Service }) {
       </svg>
     );
   }
-  if (key.includes('nginx') || key.includes('proxy')) {
+  if (key.includes('nginx') || key.includes('proxy') || key.includes('caddy') || key.includes('domainssl')) {
     return (
       <svg {...s}>
-        <path d="M4 12h16M12 4v16M5 5l14 14M19 5L5 19" opacity="0.7" />
-        <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
       </svg>
     );
   }

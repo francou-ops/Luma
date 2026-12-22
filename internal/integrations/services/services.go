@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -69,6 +70,9 @@ func apiBase(svc config.Service) string {
 
 func FetchStats(ctx context.Context, svc config.Service, skipTLS bool) Stats {
 	c := httpClient(skipTLS)
+	if svc.Type == "domainssl" {
+		return fetchDomainSSL(ctx, c, svc)
+	}
 	base := apiBase(svc)
 	if base == "" {
 		return Stats{Error: "missing url"}
@@ -704,6 +708,82 @@ func lookupPath(root any, path string) string {
 			return ""
 		}
 		return string(b)
+	}
+}
+
+func fetchDomainSSL(ctx context.Context, c *http.Client, svc config.Service) Stats {
+	domain := strings.TrimSpace(svc.Options["domain"])
+	if domain == "" {
+		return Stats{Error: "missing domain"}
+	}
+	var metrics []Metric
+
+	// 1. Domain expiration via RDAP (zero API keys)
+	var rdap struct {
+		Events []struct {
+			EventAction string `json:"eventAction"`
+			EventDate   string `json:"eventDate"`
+		} `json:"events"`
+	}
+	if err := doJSON(ctx, c, http.MethodGet, "https://rdap.org/domain/"+domain, nil, nil, &rdap); err == nil {
+		for _, ev := range rdap.Events {
+			if strings.EqualFold(ev.EventAction, "expiration") {
+				if exp, err := time.Parse(time.RFC3339, ev.EventDate); err == nil {
+					days := int(time.Until(exp).Hours() / 24)
+					metrics = append(metrics, Metric{
+						Label:  "Domain",
+						Value:  fmt.Sprintf("%dd", days),
+						Accent: expiryAccent(days),
+					})
+					break
+				}
+			}
+		}
+	}
+
+	// 2. TLS certificate expiration via direct crypto/tls handshake
+	tlsHost := strings.TrimSpace(svc.Options["tlsHost"])
+	if tlsHost == "" {
+		tlsHost = net.JoinHostPort(domain, "443")
+	} else if !strings.Contains(tlsHost, ":") {
+		tlsHost = net.JoinHostPort(tlsHost, "443")
+	}
+	serverName := strings.TrimSpace(svc.Options["tlsServerName"])
+	if serverName == "" {
+		serverName = domain
+	}
+	d := &net.Dialer{Timeout: 3500 * time.Millisecond}
+	conn, err := tls.DialWithDialer(d, "tcp", tlsHost, &tls.Config{
+		ServerName:         serverName,
+		InsecureSkipVerify: true,
+	})
+	if err == nil {
+		state := conn.ConnectionState()
+		_ = conn.Close()
+		if len(state.PeerCertificates) > 0 {
+			days := int(time.Until(state.PeerCertificates[0].NotAfter).Hours() / 24)
+			metrics = append(metrics, Metric{
+				Label:  "SSL",
+				Value:  fmt.Sprintf("%dd", days),
+				Accent: expiryAccent(days),
+			})
+		}
+	}
+
+	if len(metrics) == 0 {
+		return Stats{Error: "could not read domain or SSL expiry"}
+	}
+	return Stats{Metrics: metrics}
+}
+
+func expiryAccent(days int) string {
+	switch {
+	case days <= 7:
+		return "red"
+	case days <= 20:
+		return "amber"
+	default:
+		return "green"
 	}
 }
 
