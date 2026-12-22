@@ -251,18 +251,18 @@ func fetchMaintainerr(ctx context.Context, c *http.Client, base, key string) Sta
 func fetchTdarr(ctx context.Context, c *http.Client, base string) Stats {
 	payload := []byte(`{"data":{"collection":"StatisticsJSONDB","mode":"getById","docID":"statistics"}}`)
 	var res struct {
-		Table1Count     int     `json:"table1Count"`
-		Table2Count     int     `json:"table2Count"`
-		TotalTranscode  int     `json:"totalTranscodeCount"`
-		SizeDiffGB      float64 `json:"sizeDiff"`
+		Table1Count    float64 `json:"table1Count"`
+		Table2Count    float64 `json:"table2Count"`
+		TotalTranscode float64 `json:"totalTranscodeCount"`
+		SizeDiffGB     float64 `json:"sizeDiff"`
 	}
 	if err := doJSON(ctx, c, http.MethodPost, base+"/api/v2/cruddb", nil, payload, &res); err != nil {
 		return Stats{Error: err.Error()}
 	}
 	return Stats{
 		Metrics: []Metric{
-			{Label: "Queue", Value: strconv.Itoa(res.Table1Count)},
-			{Label: "Processed", Value: strconv.Itoa(res.Table2Count)},
+			{Label: "Queue", Value: strconv.Itoa(int(res.Table1Count))},
+			{Label: "Processed", Value: strconv.Itoa(int(res.Table2Count))},
 			{Label: "Saved", Value: fmt.Sprintf("%.1f GB", res.SizeDiffGB), Accent: "green"},
 		},
 	}
@@ -425,6 +425,37 @@ func fetchArcane(ctx context.Context, c *http.Client, base, envID, key string) S
 	if key != "" {
 		hdr["X-API-Key"] = key
 	}
+
+	// Arcane v2+ (/api/agents/{id}/containers/counts + /images/updates/summary)
+	var v2Counts struct {
+		Data struct {
+			Running int `json:"runningContainers"`
+			Stopped int `json:"stoppedContainers"`
+			Total   int `json:"totalContainers"`
+			Updates int `json:"updatesAvailable"`
+		} `json:"data"`
+	}
+	if err := doJSON(ctx, c, http.MethodGet, fmt.Sprintf("%s/api/agents/%s/containers/counts", base, envID), hdr, nil, &v2Counts); err == nil {
+		updates := v2Counts.Data.Updates
+		var imgSum struct {
+			Data struct {
+				ImagesWithUpdates int `json:"imagesWithUpdates"`
+			} `json:"data"`
+		}
+		if doJSON(ctx, c, http.MethodGet, fmt.Sprintf("%s/api/agents/%s/images/updates/summary", base, envID), hdr, nil, &imgSum) == nil {
+			updates = imgSum.Data.ImagesWithUpdates
+		}
+		return Stats{
+			Metrics: []Metric{
+				{Label: "Running", Value: strconv.Itoa(v2Counts.Data.Running), Accent: "green"},
+				{Label: "Stopped", Value: strconv.Itoa(v2Counts.Data.Stopped)},
+				{Label: "Total", Value: strconv.Itoa(v2Counts.Data.Total)},
+				{Label: "Updates", Value: strconv.Itoa(updates), Accent: accentIfPos(updates, "amber")},
+			},
+		}
+	}
+
+	// Legacy Arcane fallback (/api/environments/{id}/containers/counts)
 	var res struct {
 		RunningContainers int `json:"runningContainers"`
 		StoppedContainers int `json:"stoppedContainers"`
@@ -439,7 +470,6 @@ func fetchArcane(ctx context.Context, c *http.Client, base, envID, key string) S
 	}
 	path := fmt.Sprintf("%s/api/environments/%s/containers/counts", base, envID)
 	if err := doJSON(ctx, c, http.MethodGet, path, hdr, nil, &res); err != nil {
-		// Fallback to /api/health
 		var health struct {
 			Status string `json:"status"`
 		}

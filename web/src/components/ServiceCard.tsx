@@ -121,7 +121,7 @@ export function ServiceCard({ service, status, onRefresh, onOpenTorrents }: Prop
               {glances.containers.map((c) => (
                 <span
                   key={c.name}
-                  class={`container-chip${c.status.toLowerCase().startsWith('run') ? ' up' : ''}`}
+                  class={`container-chip${/^(run|health|up)/i.test(c.status) ? ' up' : ''}`}
                 >
                   {c.name}
                 </span>

@@ -110,13 +110,13 @@ func Fetch(ctx context.Context, opt Options, ring *cache.RingSeries) Snapshot {
 		}
 	}
 
-	// Temperature sensor
+	// Temperature sensor (supports both Glances v4 [...] and v5 {"data":[...]})
 	var sensors []struct {
 		Label string  `json:"label"`
 		Value float64 `json:"value"`
 		Type  string  `json:"type"`
 	}
-	if getJSON(ctx, client, prefix+"/sensors", &sensors) == nil && len(sensors) > 0 {
+	if getJSONList(ctx, client, prefix+"/sensors", &sensors) == nil && len(sensors) > 0 {
 		target := strings.ToLower(strings.TrimSpace(opt.Sensor))
 		picked := false
 		for _, s := range sensors {
@@ -143,14 +143,14 @@ func Fetch(ctx context.Context, opt Options, ring *cache.RingSeries) Snapshot {
 		}
 	}
 
-	// Filesystems
+	// Filesystems (v4 array or v5 {"data":[...]})
 	var fsList []struct {
 		MntPoint string  `json:"mnt_point"`
 		Percent  float64 `json:"percent"`
 		Used     float64 `json:"used"`
 		Size     float64 `json:"size"`
 	}
-	if getJSON(ctx, client, prefix+"/fs", &fsList) == nil {
+	if getJSONList(ctx, client, prefix+"/fs", &fsList) == nil {
 		if len(opt.DiskMounts) > 0 {
 			want := make(map[string]bool, len(opt.DiskMounts))
 			for _, m := range opt.DiskMounts {
@@ -183,24 +183,30 @@ func Fetch(ctx context.Context, opt Options, ring *cache.RingSeries) Snapshot {
 		}
 	}
 
-	// Network
+	// Network (v4 bytes_recv_rate_per_sec / rx, v5 bytes_recv / bytes_sent)
 	var nets []struct {
 		InterfaceName string  `json:"interface_name"`
 		BytesRecvRate float64 `json:"bytes_recv_rate_per_sec"`
 		BytesSentRate float64 `json:"bytes_sent_rate_per_sec"`
+		BytesRecv     float64 `json:"bytes_recv"`
+		BytesSent     float64 `json:"bytes_sent"`
 		Rx            float64 `json:"rx"`
 		Tx            float64 `json:"tx"`
 		TimeSinceUpd  float64 `json:"time_since_update"`
 	}
-	if getJSON(ctx, client, prefix+"/network", &nets) == nil && len(nets) > 0 {
+	if getJSONList(ctx, client, prefix+"/network", &nets) == nil && len(nets) > 0 {
 		target := strings.TrimSpace(opt.NetIface)
 		for _, n := range nets {
 			if (target != "" && n.InterfaceName == target) || (target == "" && n.InterfaceName != "lo") {
 				snap.NetIface = n.InterfaceName
-				if n.BytesRecvRate > 0 || n.BytesSentRate > 0 {
+				switch {
+				case n.BytesRecvRate > 0 || n.BytesSentRate > 0:
 					snap.NetRxBps = n.BytesRecvRate
 					snap.NetTxBps = n.BytesSentRate
-				} else if n.TimeSinceUpd > 0 {
+				case n.BytesRecv > 0 || n.BytesSent > 0:
+					snap.NetRxBps = n.BytesRecv
+					snap.NetTxBps = n.BytesSent
+				case n.TimeSinceUpd > 0:
 					snap.NetRxBps = n.Rx / n.TimeSinceUpd
 					snap.NetTxBps = n.Tx / n.TimeSinceUpd
 				}
@@ -209,13 +215,13 @@ func Fetch(ctx context.Context, opt Options, ring *cache.RingSeries) Snapshot {
 		}
 	}
 
-	// Containers (optional)
+	// Containers (optional, v4 array or v5 {"data":[...]})
 	if opt.ShowContainers {
 		var cList []struct {
 			Name   string `json:"name"`
 			Status string `json:"status"`
 		}
-		if getJSON(ctx, client, prefix+"/containers", &cList) == nil {
+		if getJSONList(ctx, client, prefix+"/containers", &cList) == nil {
 			for _, c := range cList {
 				snap.Containers = append(snap.Containers, ContainerInfo{Name: c.Name, Status: c.Status})
 			}
@@ -250,6 +256,28 @@ func getJSON(ctx context.Context, client *http.Client, url string, dst any) erro
 		return fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	return json.NewDecoder(resp.Body).Decode(dst)
+}
+
+// getJSONList decodes either a bare JSON array (Glances v4) or {"data": [...]} (Glances v5).
+func getJSONList(ctx context.Context, client *http.Client, url string, dst any) error {
+	var raw json.RawMessage
+	if err := getJSON(ctx, client, url, &raw); err != nil {
+		return err
+	}
+	trimmed := strings.TrimSpace(string(raw))
+	if strings.HasPrefix(trimmed, "[") {
+		return json.Unmarshal(raw, dst)
+	}
+	var wrap struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &wrap); err != nil {
+		return err
+	}
+	if len(wrap.Data) == 0 {
+		return nil
+	}
+	return json.Unmarshal(wrap.Data, dst)
 }
 
 func round1(v float64) float64 {
