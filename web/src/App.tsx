@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { api } from './api';
+import { CleanupView } from './components/CleanupView';
 import { QBitView } from './components/QBitView';
 import { ServiceCard } from './components/ServiceCard';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
@@ -7,6 +8,7 @@ import { getDict, resolveLang } from './i18n';
 import type { AppConfig, IntegrationMeta, Settings, StatusResponse } from './types';
 
 const TORRENTS_TAB_ID = '__torrents__';
+const CLEANUP_TAB_ID = '__cleanup__';
 
 function applyAppearance(s: Settings) {
   document.title = s.title || 'Luma';
@@ -266,10 +268,20 @@ export function App() {
               {t.torrentsTab}
             </button>
           )}
+          {config.settings.cleanupRules?.enabled && (
+            <button class={`tab-btn${activeTab === CLEANUP_TAB_ID ? ' active' : ''}`} onClick={() => setActiveTab(CLEANUP_TAB_ID)}>
+              {t.cleanupTab}
+            </button>
+          )}
         </div>
       </nav>
 
-      {activeTab === TORRENTS_TAB_ID ? (
+      {activeTab === CLEANUP_TAB_ID ? (
+        <CleanupView
+          t={t}
+          onOpenRules={() => openSettings('cleanup')}
+        />
+      ) : activeTab === TORRENTS_TAB_ID ? (
         <QBitView
           qbitServices={qbitServices}
           initialServiceId={qbitTargetId}
@@ -327,7 +339,7 @@ export function App() {
           onSaved={(next) => {
             setConfig(next);
             applyAppearance(next.settings);
-            if (next.tabs.length > 0 && activeTab !== TORRENTS_TAB_ID && !next.tabs.some((t) => t.id === activeTab)) {
+            if (next.tabs.length > 0 && activeTab !== TORRENTS_TAB_ID && activeTab !== CLEANUP_TAB_ID && !next.tabs.some((t) => t.id === activeTab)) {
               setActiveTab(next.tabs[0].id);
             }
             loadStatus(true);

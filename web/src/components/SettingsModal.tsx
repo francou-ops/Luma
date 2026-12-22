@@ -4,10 +4,13 @@ import { getDict, resolveLang } from '../i18n';
 import type {
   AppConfig,
   CardStyle,
+  CleanupRule,
+  CleanupRulesConfig,
   Density,
   HeaderStyle,
   IntegrationMeta,
   Lang,
+  PlexLibrary,
   RadiusStyle,
   Service,
   Settings,
@@ -15,7 +18,7 @@ import type {
   TrackerRule,
 } from '../types';
 
-export type SettingsTab = 'appearance' | 'services' | 'rules' | 'layout' | 'general' | 'backup';
+export type SettingsTab = 'appearance' | 'services' | 'rules' | 'cleanup' | 'layout' | 'general' | 'backup';
 
 interface Props {
   config: AppConfig;
@@ -47,6 +50,7 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
+  const [plexLibs, setPlexLibs] = useState<PlexLibrary[]>([]);
 
   const t = getDict(resolveLang(draft.settings.lang, draft.settings.locale));
 
@@ -129,6 +133,49 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
     updateSettings({ qbittorrentRules: { ...draft.settings.qbittorrentRules, ...patch } });
   };
 
+  const cleanupCfg: CleanupRulesConfig = draft.settings.cleanupRules || {
+    enabled: false,
+    useTautulliHistory: true,
+    cacheMinutes: 15,
+    rules: [],
+    exclusions: [],
+  };
+
+  const updateCleanup = (patch: Partial<CleanupRulesConfig>) => {
+    updateSettings({ cleanupRules: { ...cleanupCfg, ...patch } });
+  };
+
+  const addCleanupRule = () => {
+    const firstLib = plexLibs[0];
+    const next: CleanupRule = {
+      id: uid('clr'),
+      name: firstLib ? firstLib.title : 'New Rule',
+      enabled: true,
+      libraryId: firstLib ? firstLib.id : '',
+      mediaType: firstLib ? firstLib.type : 'movie',
+      minUnwatchedAddedDays: 60,
+      minDaysSinceLastView: 90,
+      requireNoNewEpDays: firstLib?.type === 'show' ? 90 : 0,
+      watchScope: 'any_user',
+      respectShowAddedDate: false,
+      protectMonitored: false,
+      arrServiceId: '',
+    };
+    updateCleanup({ rules: [...cleanupCfg.rules, next] });
+  };
+
+  const loadPlexLibraries = async () => {
+    setErr('');
+    try {
+      const res = await api.cleanupLibraries();
+      setPlexLibs(res.libraries || []);
+    } catch (e) {
+      setErr((e as Error).message || 'Could not load Plex libraries');
+    }
+  };
+
+  const arrServices = draft.services.filter((s) => s.enabled && (s.type === 'radarr' || s.type === 'sonarr'));
+
   const addTrackerRule = () => {
     const next: TrackerRule = { name: 'New Tracker', hosts: [], minRatio: 1.0, minSeedDays: 10, mode: 'any' };
     updateRule({ trackerRules: [...draft.settings.qbittorrentRules.trackerRules, next] });
@@ -165,6 +212,7 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
               ['appearance', t.tabAppearance],
               ['services', t.tabServices],
               ['rules', t.tabRules],
+              ['cleanup', t.tabCleanup],
               ['layout', t.tabLayout],
               ['general', t.tabGeneral],
               ['backup', t.tabBackup],
@@ -531,6 +579,154 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
                   </div>
                 </div>
               ))}
+            </>
+          )}
+
+          {/* ===== Cleanup Rules ===== */}
+          {tab === 'cleanup' && (
+            <>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{t.cleanupSettingsNote}</div>
+              <div class="form-grid">
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={cleanupCfg.enabled} onChange={(e) => updateCleanup({ enabled: (e.target as HTMLInputElement).checked })} />
+                  <span>{t.cleanupEnableLbl}</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={cleanupCfg.useTautulliHistory} onChange={(e) => updateCleanup({ useTautulliHistory: (e.target as HTMLInputElement).checked })} />
+                  <span>{t.cleanupUseTautulliLbl}</span>
+                </label>
+                <div class="field">
+                  <label>{t.cleanupCacheMinLbl}</label>
+                  <input class="input" type="number" min="1" max="1440" value={cleanupCfg.cacheMinutes} onInput={(e) => updateCleanup({ cacheMinutes: parseInt((e.target as HTMLInputElement).value, 10) || 15 })} />
+                </div>
+                <div class="field" style={{ justifyContent: 'flex-end' }}>
+                  <button class="btn btn-sm" type="button" onClick={loadPlexLibraries}>{t.cleanupLoadLibs}</button>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong>{t.cleanupRulesHeading}</strong>
+                <button class="btn btn-sm btn-primary" onClick={addCleanupRule}>{t.cleanupAddRule}</button>
+              </div>
+
+              {cleanupCfg.rules.map((r, i) => {
+                const patchRule = (patch: Partial<CleanupRule>) => {
+                  const next = [...cleanupCfg.rules];
+                  next[i] = { ...r, ...patch };
+                  updateCleanup({ rules: next });
+                };
+                return (
+                  <div key={r.id} class="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+                    <div class="form-grid">
+                      <div class="field">
+                        <label>{t.name}</label>
+                        <input class="input" value={r.name} onInput={(e) => patchRule({ name: (e.target as HTMLInputElement).value })} />
+                      </div>
+                      <div class="field">
+                        <label>{t.cleanupLibraryLbl}</label>
+                        {plexLibs.length > 0 ? (
+                          <select class="select" value={r.libraryId} onChange={(e) => {
+                            const id = (e.target as HTMLSelectElement).value;
+                            const found = plexLibs.find((l) => l.id === id);
+                            patchRule({ libraryId: id, ...(found ? { mediaType: found.type } : {}) });
+                          }}>
+                            <option value="">—</option>
+                            {plexLibs.map((l) => (
+                              <option key={l.id} value={l.id}>{l.title} ({l.type})</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input class="input" placeholder="1" value={r.libraryId} onInput={(e) => patchRule({ libraryId: (e.target as HTMLInputElement).value })} />
+                        )}
+                      </div>
+                      <div class="field">
+                        <label>{t.cleanupMediaTypeLbl}</label>
+                        <select class="select" value={r.mediaType} onChange={(e) => patchRule({ mediaType: (e.target as HTMLSelectElement).value as 'movie' | 'show' })}>
+                          <option value="movie">{t.cleanupTypeMovie}</option>
+                          <option value="show">{t.cleanupTypeShow}</option>
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label>{t.cleanupArrLinkLbl}</label>
+                        <select class="select" value={r.arrServiceId || ''} onChange={(e) => patchRule({ arrServiceId: (e.target as HTMLSelectElement).value })}>
+                          <option value="">{t.cleanupArrAuto}</option>
+                          {arrServices.map((s) => (
+                            <option key={s.id} value={s.id}>{s.name} ({s.type})</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label>{t.cleanupUnwatchedDaysLbl}</label>
+                        <input class="input" type="number" min="0" value={r.minUnwatchedAddedDays} onInput={(e) => patchRule({ minUnwatchedAddedDays: parseInt((e.target as HTMLInputElement).value, 10) || 0 })} />
+                      </div>
+                      <div class="field">
+                        <label>{t.cleanupStaleDaysLbl}</label>
+                        <input class="input" type="number" min="0" value={r.minDaysSinceLastView} onInput={(e) => patchRule({ minDaysSinceLastView: parseInt((e.target as HTMLInputElement).value, 10) || 0 })} />
+                      </div>
+                      {r.mediaType === 'show' && (
+                        <div class="field">
+                          <label>{t.cleanupNoNewEpDaysLbl}</label>
+                          <input class="input" type="number" min="0" value={r.requireNoNewEpDays} onInput={(e) => patchRule({ requireNoNewEpDays: parseInt((e.target as HTMLInputElement).value, 10) || 0 })} />
+                        </div>
+                      )}
+                      <div class="field">
+                        <label>{t.cleanupWatchScopeLbl}</label>
+                        <select class="select" value={r.watchScope} onChange={(e) => patchRule({ watchScope: (e.target as HTMLSelectElement).value as 'any_user' | 'owner' })}>
+                          <option value="any_user">{t.cleanupScopeAny}</option>
+                          <option value="owner">{t.cleanupScopeOwner}</option>
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label>{t.cleanupMinMaxGBLbl}</label>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <input class="input" type="number" min="0" step="1" placeholder={t.minGB} style={{ width: '50%' }} value={r.minSizeGB || ''} onInput={(e) => patchRule({ minSizeGB: parseFloat((e.target as HTMLInputElement).value) || 0 })} />
+                          <input class="input" type="number" min="0" step="1" placeholder={t.maxGB} style={{ width: '50%' }} value={r.maxSizeGB || ''} onInput={(e) => patchRule({ maxSizeGB: parseFloat((e.target as HTMLInputElement).value) || 0 })} />
+                        </div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12.5 }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                          <input type="checkbox" checked={r.enabled} onChange={(e) => patchRule({ enabled: (e.target as HTMLInputElement).checked })} />
+                          <span>{t.enabled}</span>
+                        </label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                          <input type="checkbox" checked={r.protectMonitored} onChange={(e) => patchRule({ protectMonitored: (e.target as HTMLInputElement).checked })} />
+                          <span>{t.cleanupProtectMonitored}</span>
+                        </label>
+                        {r.mediaType === 'show' && (
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                            <input type="checkbox" checked={r.respectShowAddedDate} onChange={(e) => patchRule({ respectShowAddedDate: (e.target as HTMLInputElement).checked })} />
+                            <span>{t.cleanupRespectShowAdded}</span>
+                          </label>
+                        )}
+                      </div>
+                      <button class="btn btn-sm btn-danger" onClick={() => updateCleanup({ rules: cleanupCfg.rules.filter((_, idx) => idx !== i) })}>✕</button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              <div style={{ marginTop: 8 }}>
+                <strong>{t.cleanupExclusionsHeading}</strong>
+              </div>
+              {cleanupCfg.exclusions.length === 0 ? (
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{t.cleanupNoExclusions}</div>
+              ) : (
+                cleanupCfg.exclusions.map((ex, i) => (
+                  <div key={`${ex.mediaServerId}-${ex.ruleId || 'global'}-${i}`} class="settings-row">
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 13 }}>{ex.title || ex.mediaServerId}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                        {ex.mediaType} · ID {ex.mediaServerId}{ex.ruleId ? ` · ${ex.ruleId}` : ' · global'}
+                      </div>
+                    </div>
+                    <button class="btn btn-sm" onClick={() => updateCleanup({ exclusions: cleanupCfg.exclusions.filter((_, idx) => idx !== i) })}>
+                      {t.cleanupRestoreBtn}
+                    </button>
+                  </div>
+                ))
+              )}
             </>
           )}
 

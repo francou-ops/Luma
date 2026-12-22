@@ -28,6 +28,97 @@ export interface TrackerRule {
   mode: 'any' | 'all';
 }
 
+export interface CleanupRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  libraryId: string;
+  mediaType: 'movie' | 'show';
+  minUnwatchedAddedDays: number;
+  minDaysSinceLastView: number;
+  requireNoNewEpDays: number;
+  minSizeGB?: number;
+  maxSizeGB?: number;
+  watchScope: 'any_user' | 'owner';
+  respectShowAddedDate: boolean;
+  protectMonitored: boolean;
+  arrServiceId?: string;
+}
+
+export interface CleanupExclusion {
+  mediaServerId: string;
+  mediaType: 'movie' | 'show';
+  title: string;
+  ruleId?: string;
+  reason?: string;
+  addedAt: number;
+}
+
+export interface CleanupRulesConfig {
+  enabled: boolean;
+  useTautulliHistory: boolean;
+  cacheMinutes: number;
+  rules: CleanupRule[];
+  exclusions: CleanupExclusion[];
+}
+
+export interface PlexLibrary {
+  id: string;
+  title: string;
+  type: 'movie' | 'show';
+}
+
+export interface CleanupProposalItem {
+  mediaServerId: string;
+  libraryId: string;
+  ruleId: string;
+  ruleName: string;
+  mediaType: 'movie' | 'show';
+  title: string;
+  year?: number;
+  tmdbId?: number;
+  tvdbId?: number;
+  sizeBytes: number;
+  sizeGB: number;
+  addedAt?: number;
+  lastViewedAt?: number;
+  lastEpisodeAddedAt?: number;
+  daysSinceAdded: number;
+  daysSinceLastView: number;
+  daysSinceLastEpAdd: number;
+  effectiveViews: number;
+  episodeCount?: number;
+  viewedEpisodeCount?: number;
+  matched: boolean;
+  excluded: boolean;
+  exclusionRuleId?: string;
+  matchReasonCode: 'never_watched' | 'stale_view' | 'both' | 'excluded' | 'monitored' | '';
+  matchReason: string;
+  arrServiceId?: string;
+  arrType?: 'radarr' | 'sonarr';
+  arrId?: number;
+  arrMonitored?: boolean;
+  canDelete: boolean;
+}
+
+export interface CleanupSummary {
+  totalProposals: number;
+  neverWatched: number;
+  staleView: number;
+  excluded: number;
+  totalSizeBytes: number;
+  totalSizeGB: number;
+  evaluatedAt: number;
+  cached: boolean;
+}
+
+export interface CleanupProposalsResponse {
+  items: CleanupProposalItem[];
+  summary: CleanupSummary;
+  warnings?: string[];
+  rules: CleanupRule[];
+}
+
 export interface QBitRulesConfig {
   minRatio: number;
   minSeedDays: number;
@@ -60,6 +151,7 @@ export interface Settings {
   pingIntervalSec: number;
   statsIntervalSec: number;
   qbittorrentRules: QBitRulesConfig;
+  cleanupRules?: CleanupRulesConfig;
 }
 
 export interface Tab {

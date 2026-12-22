@@ -1,6 +1,8 @@
 import type {
   AppConfig,
+  CleanupProposalsResponse,
   IntegrationMeta,
+  PlexLibrary,
   StatusResponse,
   TorrentsResponse,
 } from './types';
@@ -65,6 +67,42 @@ export const api = {
     request<{ status: string }>('/api/qbittorrent/torrents/start', {
       method: 'POST',
       body: JSON.stringify({ serviceId, hashes }),
+    }),
+  cleanupLibraries: () => request<{ libraries: PlexLibrary[] }>('/api/cleanup/libraries'),
+  cleanupProposals: (refresh = false) =>
+    request<CleanupProposalsResponse>(`/api/cleanup/proposals${refresh ? '?refresh=1' : ''}`),
+  cleanupExclude: (payload: {
+    action: 'add' | 'remove';
+    mediaServerId: string;
+    mediaType: 'movie' | 'show';
+    title: string;
+    ruleId?: string;
+    reason?: string;
+  }) =>
+    request<{ status: string }>('/api/cleanup/exclusions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  cleanupDelete: (
+    items: {
+      mediaServerId: string;
+      mediaType: 'movie' | 'show';
+      arrServiceId: string;
+      arrId: number;
+      title: string;
+    }[],
+    deleteFiles: boolean,
+    addImportExclusion: boolean,
+  ) =>
+    request<{
+      status: string;
+      deleted: number;
+      failed?: string[];
+      deleteFiles: boolean;
+      addImportExclusion: boolean;
+    }>('/api/cleanup/delete', {
+      method: 'POST',
+      body: JSON.stringify({ items, deleteFiles, addImportExclusion }),
     }),
   qbitDelete: (serviceId: string, hashes: string[], deleteFiles: boolean) =>
     request<{ status: string; deleted: number; deleteFiles: boolean }>(
