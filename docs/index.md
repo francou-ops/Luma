@@ -26,6 +26,8 @@ features:
     details: Gestiona pestañas, grupos, servicios, integraciones, 6 temas, acentos, idioma (ES/EN) y reglas de qBittorrent sin tocar archivos YAML.
   - title: Gestor qBittorrent seguro
     details: Reglas de ratio y días de seeding (any/all), alias de trackers sin passkeys, filtros por GB y borrado estrictamente manual con confirmación.
+  - title: Propuestas Cleanup / Limpieza
+    details: Detecta películas y series sin ver en Plex/Tautulli enlazadas con Radarr/Sonarr, con lista blanca y borrado 100% manual.
   - title: Seguridad por diseño
     details: Secretos solo en el servidor (${ENV_VAR} o config.json 0600), header CSRF X-Dashboard-Action, PIN opcional con cookie HttpOnly de 30 días y read_only true.
 ---

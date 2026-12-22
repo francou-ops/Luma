@@ -18,6 +18,7 @@ export default defineConfig({
       { text: 'Quick Start', link: '/guide/quick-start' },
       { text: 'Integraciones', link: '/guide/integrations' },
       { text: 'qBittorrent', link: '/guide/qbittorrent' },
+      { text: 'Cleanup', link: '/guide/cleanup' },
       { text: 'Seguridad', link: '/guide/security' }
     ],
     sidebar: [
@@ -32,6 +33,7 @@ export default defineConfig({
         items: [
           { text: 'Integraciones', link: '/guide/integrations' },
           { text: 'qBittorrent', link: '/guide/qbittorrent' },
+          { text: 'Cleanup / Limpieza', link: '/guide/cleanup' },
           { text: 'Personalización y Temas', link: '/guide/appearance' },
           { text: 'Seguridad y Cuidado de SSD', link: '/guide/security' }
         ]

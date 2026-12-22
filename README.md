@@ -41,6 +41,10 @@ Ships as a single **`FROM scratch` container (~3.2 MB compressed)** that runs in
 
 Luma includes an optional, zero-database **Cleanup** tab that proposes stale or unwatched movies, series, and anime using **Plex** watch history — with **zero background polling** and **strictly manual deletion** (nothing is ever deleted automatically).
 
+📖 **[Cleanup Guide →](https://francou-ops.github.io/Luma/guide/cleanup)**
+
+![Luma Cleanup Proposals — Desktop](docs/public/screenshots/cleanup-desktop.png)
+
 ### Prerequisites (Integrations)
 - **Plex** *(required)*: Must be added and enabled in **Settings → Services** (with `X-Plex-Token` or `${PLEX_TOKEN}`). Luma reads your library list, item dates, episode dates, and `/status/sessions/history/all` (multi-user watch dates without exposing usernames).
 - **Tautulli** *(recommended)*: Optional but strongly recommended if multiple users share Plex, so Luma can merge Tautulli's watch history when checking whether a title is still watched.

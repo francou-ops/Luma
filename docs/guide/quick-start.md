@@ -35,7 +35,7 @@ services:
         max-size: "1m"
         max-file: "1"
     healthcheck:
-      test: ["CMD", "/dashboard-homelab", "-healthcheck"]
+      test: ["CMD", "/luma", "-healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3
