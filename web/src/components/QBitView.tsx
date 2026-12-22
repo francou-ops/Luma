@@ -8,7 +8,7 @@ interface Props {
   onOpenRules: () => void;
 }
 
-type SortKey = 'seedDays' | 'ratio' | 'sizeBytes' | 'overallProgress' | 'addedOn' | 'name';
+type SortKey = 'seedDays' | 'ratio' | 'sizeBytes' | 'overallProgress' | 'addedOn' | 'name' | 'upSpeed';
 
 const STATUS_LABEL: Record<TorrentStatusGroup, string> = {
   ready: 'Ready',
@@ -185,6 +185,29 @@ export function QBitView({ qbitServices, initialServiceId, onOpenRules }: Props)
     [deleteTargets],
   );
 
+  const handleSort = (key: SortKey) => {
+    if (sortBy === key) {
+      setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setSortBy(key);
+      // Numbers start highest->lowest (desc); name starts A->Z (asc)
+      setSortDir(key === 'name' ? 'asc' : 'desc');
+    }
+  };
+
+  const sortArrow = (key: SortKey) => (sortBy === key ? (sortDir === 'desc' ? ' ↓' : ' ↑') : ' ↕');
+
+  const sortTh = (key: SortKey, label: string) => (
+    <th
+      class={`sort-th${sortBy === key ? ' active' : ''}`}
+      onClick={() => handleSort(key)}
+      title={`Sort by ${label}`}
+    >
+      <span>{label}</span>
+      <span class="sort-arrow">{sortArrow(key)}</span>
+    </th>
+  );
+
   const progClass = (pct: number, met: boolean) => (met ? 'ok' : pct >= (data?.rules.warnProgressPct ?? 70) ? 'warn' : 'low');
 
   const sum = data?.summary;
@@ -292,17 +315,20 @@ export function QBitView({ qbitServices, initialServiceId, onOpenRules }: Props)
           onInput={(e) => setMaxGB((e.target as HTMLInputElement).value)}
           style={{ width: 88 }}
         />
-        <select class="select" value={sortBy} onChange={(e) => setSortBy((e.target as HTMLSelectElement).value as SortKey)}>
-          <option value="seedDays">Sort: Seed days</option>
-          <option value="sizeBytes">Sort: Size (GB)</option>
-          <option value="ratio">Sort: Ratio</option>
-          <option value="overallProgress">Sort: Progress</option>
-          <option value="addedOn">Sort: Date added</option>
-          <option value="name">Sort: Name</option>
-        </select>
-        <button class="btn btn-sm" onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}>
-          {sortDir === 'asc' ? '↑ Asc' : '↓ Desc'}
-        </button>
+        <div class="mobile-sort-only">
+          <select class="select" value={sortBy} onChange={(e) => handleSort((e.target as HTMLSelectElement).value as SortKey)}>
+            <option value="seedDays">Sort: Seed days</option>
+            <option value="sizeBytes">Sort: Size (GB)</option>
+            <option value="ratio">Sort: Ratio</option>
+            <option value="overallProgress">Sort: Status / Progress</option>
+            <option value="upSpeed">Sort: Speed</option>
+            <option value="addedOn">Sort: Date added</option>
+            <option value="name">Sort: Name</option>
+          </select>
+          <button class="btn btn-sm" onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}>
+            {sortDir === 'asc' ? '↑ Asc' : '↓ Desc'}
+          </button>
+        </div>
         <div style={{ width: '100%', display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 2 }}>
           <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Size:</span>
           {SIZE_PRESETS.map((p) => (
@@ -357,11 +383,12 @@ export function QBitView({ qbitServices, initialServiceId, onOpenRules }: Props)
                   onChange={(e) => ((e.target as HTMLInputElement).checked ? selectAllVisible() : setSelected(new Set()))}
                 />
               </th>
-              <th>Torrent</th>
-              <th>Status</th>
-              <th>Size</th>
-              <th>Ratio / Seed Days</th>
-              <th>Speed</th>
+              {sortTh('name', 'Torrent')}
+              {sortTh('overallProgress', 'Status')}
+              {sortTh('sizeBytes', 'Size')}
+              {sortTh('ratio', 'Ratio')}
+              {sortTh('seedDays', 'Seed')}
+              {sortTh('upSpeed', 'Speed')}
               <th style={{ textAlign: 'right' }}>Actions</th>
             </tr>
           </thead>
@@ -384,17 +411,21 @@ export function QBitView({ qbitServices, initialServiceId, onOpenRules }: Props)
                 </td>
                 <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{formatBytes(t.sizeBytes)}</td>
                 <td>
-                  <div class="prog-stack">
+                  <div class="prog-stack" style={{ minWidth: 88 }}>
                     <div class="prog-line">
-                      <span>Ratio</span>
-                      <strong>{t.ratio.toFixed(2)} / {t.minRatio}</strong>
+                      <strong>{t.ratio.toFixed(2)}</strong>
+                      <span style={{ color: 'var(--text-muted)' }}>/ {t.minRatio}</span>
                     </div>
                     <div class="prog-track">
                       <div class={`prog-fill ${progClass(t.ratioProgress, t.ratioMet)}`} style={{ width: `${t.ratioProgress}%` }} />
                     </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="prog-stack" style={{ minWidth: 88 }}>
                     <div class="prog-line">
-                      <span>Seed</span>
-                      <strong>{t.seedDays.toFixed(1)} / {t.minSeedDays}d</strong>
+                      <strong>{t.seedDays.toFixed(1)}d</strong>
+                      <span style={{ color: 'var(--text-muted)' }}>/ {t.minSeedDays}d</span>
                     </div>
                     <div class="prog-track">
                       <div class={`prog-fill ${progClass(t.timeProgress, t.timeMet)}`} style={{ width: `${t.timeProgress}%` }} />
@@ -419,7 +450,7 @@ export function QBitView({ qbitServices, initialServiceId, onOpenRules }: Props)
             ))}
             {filtered.length === 0 && !loading && (
               <tr>
-                <td colSpan={7} style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
+                <td colSpan={8} style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
                   No torrents match the current filters.
                 </td>
               </tr>
