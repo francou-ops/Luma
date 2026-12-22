@@ -3,6 +3,7 @@ import { api } from './api';
 import { QBitView } from './components/QBitView';
 import { ServiceCard } from './components/ServiceCard';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
+import { getDict, resolveLang } from './i18n';
 import type { AppConfig, IntegrationMeta, Settings, StatusResponse } from './types';
 
 const TORRENTS_TAB_ID = '__torrents__';
@@ -140,8 +141,11 @@ export function App() {
     setSettingsOpen(true);
   };
 
+  const lang = resolveLang(config?.settings.lang, config?.settings.locale);
+  const t = getDict(lang);
+
   if (!authReady) {
-    return <div class="login-screen" style={{ color: 'var(--text-muted)' }}>Loading…</div>;
+    return <div class="login-screen" style={{ color: 'var(--text-muted)' }}>{t.loading}</div>;
   }
 
   if (pinEnabled && !authenticated) {
@@ -153,7 +157,7 @@ export function App() {
             <h1 style={{ margin: 0, fontSize: 22, letterSpacing: '-0.02em' }}>Luma</h1>
           </div>
           <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-            Enter your PIN to unlock (stays signed in for 30 days)
+            {t.pinSubtitle}
           </div>
           <input
             class="input pin-input"
@@ -166,7 +170,7 @@ export function App() {
           />
           {loginErr && <div class="card-err">{loginErr}</div>}
           <button class="btn btn-primary" type="submit" style={{ padding: '10px 14px' }}>
-            Unlock Luma
+            {t.unlockBtn}
           </button>
         </form>
       </div>
@@ -174,7 +178,7 @@ export function App() {
   }
 
   if (!config) {
-    return <div class="login-screen" style={{ color: 'var(--text-muted)' }}>Loading Luma…</div>;
+    return <div class="login-screen" style={{ color: 'var(--text-muted)' }}>{t.loading}</div>;
   }
 
   const locale = config.settings.locale || 'en-US';
@@ -195,7 +199,7 @@ export function App() {
             <span>{config.settings.title}</span>
             {activeStreams > 0 && (
               <span class="live-stream-pill">
-                ● {activeStreams} {activeStreams === 1 ? 'stream' : 'streams'}
+                ● {activeStreams} {activeStreams === 1 ? t.stream : t.streams}
               </span>
             )}
           </div>
@@ -204,10 +208,10 @@ export function App() {
               <div class="clock-time">{timeStr}</div>
               <div style={{ fontSize: 11 }}>{dateStr}</div>
             </div>
-            <button class="btn btn-icon" title="Refresh now" onClick={() => loadStatus(true)}>↻</button>
-            <button class="btn btn-icon" title="Customize & Settings" onClick={() => openSettings('appearance')}>⚙</button>
+            <button class="btn btn-icon" title={t.refresh} onClick={() => loadStatus(true)}>↻</button>
+            <button class="btn btn-icon" title={t.settings} onClick={() => openSettings('appearance')}>⚙</button>
             {pinEnabled && (
-              <button class="btn btn-icon" title="Lock" onClick={handleLogout}>⎋</button>
+              <button class="btn btn-icon" title={t.lock} onClick={handleLogout}>⎋</button>
             )}
           </div>
         </div>
@@ -259,7 +263,7 @@ export function App() {
           ))}
           {qbitServices.length > 0 && (
             <button class={`tab-btn${activeTab === TORRENTS_TAB_ID ? ' active' : ''}`} onClick={() => setActiveTab(TORRENTS_TAB_ID)}>
-              Torrents
+              {t.torrentsTab}
             </button>
           )}
         </div>
@@ -269,16 +273,17 @@ export function App() {
         <QBitView
           qbitServices={qbitServices}
           initialServiceId={qbitTargetId}
+          t={t}
           onOpenRules={() => openSettings('rules')}
         />
       ) : config.services.length === 0 ? (
         <div class="empty-state">
-          <h2 style={{ margin: 0 }}>Welcome to {config.settings.title}</h2>
+          <h2 style={{ margin: 0 }}>{t.welcomeTitle} {config.settings.title}</h2>
           <p style={{ margin: 0, maxWidth: 420, fontSize: 13.5, color: 'var(--text-muted)' }}>
-            Everything is configured straight from the interface — no YAML editing required. Add your first service or customize your theme.
+            {t.welcomeDesc}
           </p>
           <button class="btn btn-primary" onClick={() => openSettings('services')}>
-            + Add First Service
+            {t.addFirstSvc}
           </button>
         </div>
       ) : (
@@ -296,6 +301,7 @@ export function App() {
                     key={svc.id}
                     service={svc}
                     status={status?.services[svc.id]}
+                    t={t}
                     showPingMs={config.settings.showPingMs !== false}
                     showDescriptions={config.settings.showDescriptions !== false}
                     onRefresh={() => loadStatus(true)}

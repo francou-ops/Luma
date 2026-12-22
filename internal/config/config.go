@@ -38,6 +38,7 @@ type Config struct {
 type Settings struct {
 	Title            string          `json:"title"`
 	Locale           string          `json:"locale"`
+	Lang             string          `json:"lang,omitempty"` // "en" or "es"
 	Theme            string          `json:"theme"`
 	Accent           string          `json:"accent,omitempty"`
 	CardStyle        string          `json:"cardStyle,omitempty"`   // "glass", "solid", "minimal", "bento"
@@ -109,6 +110,7 @@ func DefaultConfig() Config {
 		Settings: Settings{
 			Title:            "Luma",
 			Locale:           "es-CL",
+			Lang:             "en",
 			Theme:            "obsidian",
 			Accent:           "",
 			CardStyle:        "glass",
@@ -153,6 +155,13 @@ func Normalize(c *Config) {
 	}
 	if c.Settings.Locale == "" {
 		c.Settings.Locale = "en-US"
+	}
+	if c.Settings.Lang != "es" && c.Settings.Lang != "en" {
+		if strings.HasPrefix(strings.ToLower(c.Settings.Locale), "es") {
+			c.Settings.Lang = "es"
+		} else {
+			c.Settings.Lang = "en"
+		}
 	}
 	if c.Settings.Theme == "" {
 		c.Settings.Theme = "obsidian"

@@ -1,11 +1,13 @@
 import { useState } from 'preact/hooks';
 import { api, uid } from '../api';
+import { getDict, resolveLang } from '../i18n';
 import type {
   AppConfig,
   CardStyle,
   Density,
   HeaderStyle,
   IntegrationMeta,
+  Lang,
   RadiusStyle,
   Service,
   Settings,
@@ -46,6 +48,8 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
 
+  const t = getDict(resolveLang(draft.settings.lang, draft.settings.locale));
+
   const updateSettings = (patch: Partial<Settings>, preview = false) => {
     setDraft((prev) => {
       const nextSettings = { ...prev.settings, ...patch };
@@ -67,7 +71,7 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
       const saved = await api.saveConfig(draft);
       setDraft(JSON.parse(JSON.stringify(saved)));
       onSaved(saved);
-      setMsg('Saved! Changes applied.');
+      setMsg(getDict(resolveLang(saved.settings.lang, saved.settings.locale)).saved);
     } catch (e) {
       setErr((e as Error).message || 'Failed to save');
     } finally {
@@ -139,7 +143,7 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
       const saved = await api.importConfig(parsed);
       setDraft(JSON.parse(JSON.stringify(saved)));
       onSaved(saved);
-      setMsg('Config imported successfully (secrets stripped for safety).');
+      setMsg(t.importOk);
     } catch (ex) {
       setErr((ex as Error).message || 'Invalid JSON file');
     }
@@ -151,19 +155,19 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
     <div class="modal-backdrop" onClick={handleClose}>
       <div class="modal-box" onClick={(e) => e.stopPropagation()}>
         <div class="modal-head">
-          <h2>Luma Settings</h2>
+          <h2>{t.settingsTitle}</h2>
           <button class="btn btn-ghost btn-sm" onClick={handleClose}>✕</button>
         </div>
 
         <div class="modal-tabs-wrap">
           <div class="tabs-pill">
             {([
-              ['appearance', 'Appearance'],
-              ['services', 'Services'],
-              ['rules', 'qBittorrent'],
-              ['layout', 'Tabs & Groups'],
-              ['general', 'General'],
-              ['backup', 'Backup'],
+              ['appearance', t.tabAppearance],
+              ['services', t.tabServices],
+              ['rules', t.tabRules],
+              ['layout', t.tabLayout],
+              ['general', t.tabGeneral],
+              ['backup', t.tabBackup],
             ] as [SettingsTab, string][]).map(([k, lbl]) => (
               <button
                 key={k}
@@ -183,32 +187,30 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
           {/* ===== Appearance ===== */}
           {tab === 'appearance' && (
             <>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                Preview changes live — click <strong>Save Changes</strong> to persist to your dashboard.
-              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{t.previewHint}</div>
               <div class="field">
-                <label>Theme</label>
+                <label>{t.themeLabel}</label>
                 <div class="theme-grid">
-                  {THEMES.map((t) => (
+                  {THEMES.map((th) => (
                     <button
-                      key={t.id}
-                      class={`theme-card${draft.settings.theme === t.id ? ' selected' : ''}`}
-                      onClick={() => updateSettings({ theme: t.id }, true)}
+                      key={th.id}
+                      class={`theme-card${draft.settings.theme === th.id ? ' selected' : ''}`}
+                      onClick={() => updateSettings({ theme: th.id }, true)}
                     >
                       <div class="theme-swatches">
-                        {t.swatches.map((sw) => (
+                        {th.swatches.map((sw) => (
                           <span key={sw} class="theme-swatch" style={{ background: sw }} />
                         ))}
                       </div>
-                      <strong style={{ fontSize: 13 }}>{t.name}</strong>
-                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t.desc}</span>
+                      <strong style={{ fontSize: 13 }}>{th.name}</strong>
+                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{th.desc}</span>
                     </button>
                   ))}
                 </div>
               </div>
 
               <div class="field">
-                <label>Custom Accent Color (overrides theme primary accent)</label>
+                <label>{t.accentLabel}</label>
                 <div class="accent-row">
                   {ACCENT_PRESETS.map((hex) => (
                     <button
@@ -226,42 +228,42 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
                     style={{ width: 32, height: 26, border: 'none', background: 'transparent', cursor: 'pointer' }}
                   />
                   {draft.settings.accent && (
-                    <button class="btn btn-sm btn-ghost" onClick={() => updateSettings({ accent: '' }, true)}>Reset</button>
+                    <button class="btn btn-sm btn-ghost" onClick={() => updateSettings({ accent: '' }, true)}>{t.reset}</button>
                   )}
                 </div>
               </div>
 
               <div class="form-grid">
                 <div class="field">
-                  <label>Card Style</label>
+                  <label>{t.cardStyle}</label>
                   <select class="select" value={draft.settings.cardStyle || 'glass'} onChange={(e) => updateSettings({ cardStyle: (e.target as HTMLSelectElement).value as CardStyle }, true)}>
-                    <option value="glass">Glass (translucent blur)</option>
-                    <option value="solid">Solid (clean opaque)</option>
-                    <option value="minimal">Minimal (border only)</option>
-                    <option value="bento">Bento (crisp matte)</option>
+                    <option value="glass">{t.styleGlass}</option>
+                    <option value="solid">{t.styleSolid}</option>
+                    <option value="minimal">{t.styleMinimal}</option>
+                    <option value="bento">{t.styleBento}</option>
                   </select>
                 </div>
                 <div class="field">
-                  <label>Density</label>
+                  <label>{t.density}</label>
                   <select class="select" value={draft.settings.density || 'comfortable'} onChange={(e) => updateSettings({ density: (e.target as HTMLSelectElement).value as Density }, true)}>
-                    <option value="compact">Compact</option>
-                    <option value="comfortable">Comfortable</option>
-                    <option value="spacious">Spacious</option>
+                    <option value="compact">{t.densityCompact}</option>
+                    <option value="comfortable">{t.densityComfortable}</option>
+                    <option value="spacious">{t.densitySpacious}</option>
                   </select>
                 </div>
                 <div class="field">
-                  <label>Corner Radius</label>
+                  <label>{t.cornerRadius}</label>
                   <select class="select" value={draft.settings.radius || 'rounded'} onChange={(e) => updateSettings({ radius: (e.target as HTMLSelectElement).value as RadiusStyle }, true)}>
-                    <option value="sharp">Sharp (8px)</option>
-                    <option value="rounded">Rounded (16px)</option>
-                    <option value="pill">Soft Pill (22px)</option>
+                    <option value="sharp">{t.radiusSharp}</option>
+                    <option value="rounded">{t.radiusRounded}</option>
+                    <option value="pill">{t.radiusPill}</option>
                   </select>
                 </div>
                 <div class="field">
-                  <label>Header Layout</label>
+                  <label>{t.headerLayout}</label>
                   <select class="select" value={draft.settings.headerStyle || 'full'} onChange={(e) => updateSettings({ headerStyle: (e.target as HTMLSelectElement).value as HeaderStyle }, true)}>
-                    <option value="full">Full (with system strip)</option>
-                    <option value="compact">Compact bar</option>
+                    <option value="full">{t.headerFull}</option>
+                    <option value="compact">{t.headerCompact}</option>
                   </select>
                 </div>
               </div>
@@ -269,15 +271,15 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, paddingTop: 4 }}>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, cursor: 'pointer' }}>
                   <input type="checkbox" checked={draft.settings.showPingMs !== false} onChange={(e) => updateSettings({ showPingMs: (e.target as HTMLInputElement).checked }, true)} />
-                  Show latency (ms)
+                  {t.showPingMs}
                 </label>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, cursor: 'pointer' }}>
                   <input type="checkbox" checked={draft.settings.showDescriptions !== false} onChange={(e) => updateSettings({ showDescriptions: (e.target as HTMLInputElement).checked }, true)} />
-                  Show descriptions
+                  {t.showDescriptions}
                 </label>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, cursor: 'pointer' }}>
                   <input type="checkbox" checked={draft.settings.showGlow !== false} onChange={(e) => updateSettings({ showGlow: (e.target as HTMLInputElement).checked }, true)} />
-                  Ambient background glow
+                  {t.showGlow}
                 </label>
               </div>
             </>
@@ -288,25 +290,25 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                  {draft.services.length} configured service(s)
+                  {t.configuredServices(draft.services.length)}
                 </span>
-                <button class="btn btn-primary btn-sm" onClick={() => setPickingCatalog(true)}>+ Add Service / Integration</button>
+                <button class="btn btn-primary btn-sm" onClick={() => setPickingCatalog(true)}>{t.addServiceBtn}</button>
               </div>
               {draft.services.map((svc, idx) => (
                 <div class="settings-row" key={svc.id}>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ fontWeight: 600, fontSize: 13.5 }}>
                       {svc.name} <span class="mini-tag" style={{ fontSize: 10.5, fontWeight: 500 }}>{svc.type}</span>
-                      {!svc.enabled && <span class="mini-tag" style={{ color: 'var(--amber)' }}>disabled</span>}
+                      {!svc.enabled && <span class="mini-tag" style={{ color: 'var(--amber)' }}>{t.disabled}</span>}
                     </div>
                     <div style={{ fontSize: 11.5, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {svc.url || 'No URL set'}
+                      {svc.url || t.noUrl}
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 5 }}>
                     <button class="btn btn-sm" onClick={() => setDraft((p) => ({ ...p, services: moveItem(p.services, idx, -1) }))}>↑</button>
                     <button class="btn btn-sm" onClick={() => setDraft((p) => ({ ...p, services: moveItem(p.services, idx, 1) }))}>↓</button>
-                    <button class="btn btn-sm" onClick={() => setEditingSvc({ ...svc, options: { ...svc.options } })}>Edit</button>
+                    <button class="btn btn-sm" onClick={() => setEditingSvc({ ...svc, options: { ...svc.options } })}>{t.edit}</button>
                     <button class="btn btn-sm btn-danger" onClick={() => setDraft((p) => ({ ...p, services: p.services.filter((s) => s.id !== svc.id) }))}>✕</button>
                   </div>
                 </div>
@@ -317,8 +319,8 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
           {tab === 'services' && pickingCatalog && (
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong>Choose an integration</strong>
-                <button class="btn btn-sm" onClick={() => setPickingCatalog(false)}>← Back</button>
+                <strong>{t.chooseIntegration}</strong>
+                <button class="btn btn-sm" onClick={() => setPickingCatalog(false)}>{t.back}</button>
               </div>
               <div class="catalog-grid">
                 {catalog.map((m) => (
@@ -335,44 +337,44 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
           {tab === 'services' && editingSvc && (
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong>Configure {currentMeta?.label || editingSvc.type}</strong>
-                <button class="btn btn-sm" onClick={() => setEditingSvc(null)}>← Back</button>
+                <strong>{t.configureSvc} {currentMeta?.label || editingSvc.type}</strong>
+                <button class="btn btn-sm" onClick={() => setEditingSvc(null)}>{t.back}</button>
               </div>
               <div class="form-grid">
                 <div class="field">
-                  <label>Name</label>
+                  <label>{t.name}</label>
                   <input class="input" value={editingSvc.name} onInput={(e) => setEditingSvc({ ...editingSvc, name: (e.target as HTMLInputElement).value })} />
                 </div>
                 <div class="field">
-                  <label>Description</label>
+                  <label>{t.description}</label>
                   <input class="input" value={editingSvc.description || ''} onInput={(e) => setEditingSvc({ ...editingSvc, description: (e.target as HTMLInputElement).value })} />
                 </div>
                 <div class="field">
-                  <label>Open URL</label>
+                  <label>{t.openUrl}</label>
                   <input class="input" placeholder="http://192.168.x.x:port" value={editingSvc.url} onInput={(e) => setEditingSvc({ ...editingSvc, url: (e.target as HTMLInputElement).value })} />
                 </div>
                 <div class="field">
-                  <label>Ping host (optional)</label>
-                  <input class="input" placeholder="Defaults to URL" value={editingSvc.pingHost || ''} onInput={(e) => setEditingSvc({ ...editingSvc, pingHost: (e.target as HTMLInputElement).value })} />
+                  <label>{t.pingHost}</label>
+                  <input class="input" placeholder={t.defaultsToUrl} value={editingSvc.pingHost || ''} onInput={(e) => setEditingSvc({ ...editingSvc, pingHost: (e.target as HTMLInputElement).value })} />
                 </div>
                 <div class="field">
-                  <label>Tab</label>
+                  <label>{t.tabLabel}</label>
                   <select class="select" value={editingSvc.tabId} onChange={(e) => {
                     const tabId = (e.target as HTMLSelectElement).value;
                     const firstGroup = draft.groups.find((g) => g.tabId === tabId)?.id || '';
                     setEditingSvc({ ...editingSvc, tabId, groupId: firstGroup });
                   }}>
-                    {draft.tabs.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    {draft.tabs.map((tb) => <option key={tb.id} value={tb.id}>{tb.name}</option>)}
                   </select>
                 </div>
                 <div class="field">
-                  <label>Group</label>
+                  <label>{t.groupLabel}</label>
                   <select class="select" value={editingSvc.groupId} onChange={(e) => setEditingSvc({ ...editingSvc, groupId: (e.target as HTMLSelectElement).value })}>
                     {draft.groups.filter((g) => g.tabId === editingSvc.tabId).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                   </select>
                 </div>
                 <div class="field">
-                  <label>Accent Color</label>
+                  <label>{t.accentColor}</label>
                   <select class="select" value={editingSvc.color || 'slate'} onChange={(e) => setEditingSvc({ ...editingSvc, color: (e.target as HTMLSelectElement).value })}>
                     {COLORS.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
@@ -380,42 +382,42 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
                 <div class="field" style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap', paddingTop: 18 }}>
                   <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
                     <input type="checkbox" checked={editingSvc.enabled} onChange={(e) => setEditingSvc({ ...editingSvc, enabled: (e.target as HTMLInputElement).checked })} />
-                    Enabled
+                    {t.enabled}
                   </label>
-                  <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer' }} title="Highlights this card with an amber border & glow">
+                  <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
                     <input type="checkbox" checked={!!editingSvc.highlight} onChange={(e) => setEditingSvc({ ...editingSvc, highlight: (e.target as HTMLInputElement).checked })} />
-                    Highlight (amber glow)
+                    {t.highlightLbl}
                   </label>
                   {editingSvc.type === 'glances' && (
                     <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
                       <input type="checkbox" checked={!!editingSvc.showInHeader} onChange={(e) => setEditingSvc({ ...editingSvc, showInHeader: (e.target as HTMLInputElement).checked })} />
-                      Show in Header
+                      {t.showInHeader}
                     </label>
                   )}
                 </div>
                 <div class="field full" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--surface-deep)', border: '1px solid var(--border)' }}>
-                  <label style={{ marginBottom: 4 }}>Card Display (choose what to show on this card)</label>
+                  <label style={{ marginBottom: 4 }}>{t.cardDisplay}</label>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
                     <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer', color: 'var(--text)' }}>
                       <input type="checkbox" checked={editingSvc.options.showPing !== 'false'} onChange={(e) => setEditingSvc({ ...editingSvc, options: { ...editingSvc.options, showPing: (e.target as HTMLInputElement).checked ? 'true' : 'false' } })} />
-                      Status dot / ping
+                      {t.dispPing}
                     </label>
                     {editingSvc.type !== 'link' && editingSvc.type !== 'glances' && (
                       <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer', color: 'var(--text)' }}>
                         <input type="checkbox" checked={editingSvc.options.showMetrics !== 'false'} onChange={(e) => setEditingSvc({ ...editingSvc, options: { ...editingSvc.options, showMetrics: (e.target as HTMLInputElement).checked ? 'true' : 'false' } })} />
-                        Counters / metrics
+                        {t.dispMetrics}
                       </label>
                     )}
                     {(editingSvc.type === 'plex' || editingSvc.type === 'tautulli') && (
                       <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer', color: 'var(--text)' }}>
                         <input type="checkbox" checked={editingSvc.options.showStreams !== 'false'} onChange={(e) => setEditingSvc({ ...editingSvc, options: { ...editingSvc.options, showStreams: (e.target as HTMLInputElement).checked ? 'true' : 'false' } })} />
-                        Live Now Playing cards
+                        {t.dispStreams}
                       </label>
                     )}
                     {(editingSvc.type === 'adguard' || editingSvc.type === 'qbittorrent') && (
                       <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer', color: 'var(--text)' }}>
                         <input type="checkbox" checked={editingSvc.options.showActions !== 'false'} onChange={(e) => setEditingSvc({ ...editingSvc, options: { ...editingSvc.options, showActions: (e.target as HTMLInputElement).checked ? 'true' : 'false' } })} />
-                        Quick action buttons
+                        {t.dispActions}
                       </label>
                     )}
                   </div>
@@ -426,7 +428,7 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
                     <div class={`field${f.key === 'mappings' ? ' full' : ''}`} key={f.key}>
                       <label>
                         {f.label}
-                        {isSecretSet && <span style={{ color: 'var(--green)', marginLeft: 6 }}>(saved)</span>}
+                        {isSecretSet && <span style={{ color: 'var(--green)', marginLeft: 6 }}>{t.savedTag}</span>}
                       </label>
                       {f.kind === 'select' ? (
                         <select class="select" value={editingSvc.options[f.key] || f.options?.[0]?.value || ''} onChange={(e) => setEditingSvc({ ...editingSvc, options: { ...editingSvc.options, [f.key]: (e.target as HTMLSelectElement).value } })}>
@@ -435,7 +437,7 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
                       ) : f.key === 'mappings' ? (
                         <textarea class="textarea" rows={4} placeholder={f.placeholder} value={editingSvc.options[f.key] || ''} onInput={(e) => setEditingSvc({ ...editingSvc, options: { ...editingSvc.options, [f.key]: (e.target as HTMLTextAreaElement).value } })} />
                       ) : (
-                        <input class="input" type={f.secret ? 'password' : 'text'} placeholder={isSecretSet ? '•••••••• (saved)' : f.placeholder} value={editingSvc.options[f.key] || ''} onInput={(e) => setEditingSvc({ ...editingSvc, options: { ...editingSvc.options, [f.key]: (e.target as HTMLInputElement).value } })} />
+                        <input class="input" type={f.secret ? 'password' : 'text'} placeholder={isSecretSet ? '••••••••' : f.placeholder} value={editingSvc.options[f.key] || ''} onInput={(e) => setEditingSvc({ ...editingSvc, options: { ...editingSvc.options, [f.key]: (e.target as HTMLInputElement).value } })} />
                       )}
                       {f.help && <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{f.help}</span>}
                     </div>
@@ -443,8 +445,8 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
                 })}
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <button class="btn" onClick={() => setEditingSvc(null)}>Cancel</button>
-                <button class="btn btn-primary" onClick={commitService}>Apply Service</button>
+                <button class="btn" onClick={() => setEditingSvc(null)}>{t.cancel}</button>
+                <button class="btn btn-primary" onClick={commitService}>{t.applyService}</button>
               </div>
             </>
           )}
@@ -452,39 +454,37 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
           {/* ===== qBittorrent Rules ===== */}
           {tab === 'rules' && (
             <>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                Rules only control color badges and filters — <strong>nothing is ever deleted automatically</strong>.
-              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{t.rulesNote}</div>
               <div class="form-grid">
                 <div class="field">
-                  <label>Default Min Ratio</label>
+                  <label>{t.defaultMinRatio}</label>
                   <input class="input" type="number" step="0.1" min="0" value={draft.settings.qbittorrentRules.minRatio} onInput={(e) => updateRule({ minRatio: parseFloat((e.target as HTMLInputElement).value) || 0 })} />
                 </div>
                 <div class="field">
-                  <label>Default Min Seed Days</label>
+                  <label>{t.defaultMinSeed}</label>
                   <input class="input" type="number" step="1" min="0" value={draft.settings.qbittorrentRules.minSeedDays} onInput={(e) => updateRule({ minSeedDays: parseFloat((e.target as HTMLInputElement).value) || 0 })} />
                 </div>
                 <div class="field">
-                  <label>Rule Mode</label>
+                  <label>{t.ruleMode}</label>
                   <select class="select" value={draft.settings.qbittorrentRules.mode} onChange={(e) => updateRule({ mode: (e.target as HTMLSelectElement).value as 'any' | 'all' })}>
-                    <option value="any">Match ANY (ratio OR days)</option>
-                    <option value="all">Match ALL (ratio AND days)</option>
+                    <option value="any">{t.modeAny}</option>
+                    <option value="all">{t.modeAll}</option>
                   </select>
                 </div>
                 <div class="field">
-                  <label>Amber Warning Threshold (%)</label>
+                  <label>{t.warnThreshold}</label>
                   <input class="input" type="number" min="10" max="99" value={draft.settings.qbittorrentRules.warnProgressPct} onInput={(e) => updateRule({ warnProgressPct: parseFloat((e.target as HTMLInputElement).value) || 70 })} />
                 </div>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong>Tracker Aliases & Overrides</strong>
-                <button class="btn btn-sm btn-primary" onClick={addTrackerRule}>+ Add Tracker Rule</button>
+                <strong>{t.trackerAliases}</strong>
+                <button class="btn btn-sm btn-primary" onClick={addTrackerRule}>{t.addTrackerRule}</button>
               </div>
               {draft.settings.qbittorrentRules.trackerRules.map((tr, i) => (
                 <div key={i} class="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
                   <div class="form-grid">
                     <div class="field">
-                      <label>Display Alias</label>
+                      <label>{t.displayAlias}</label>
                       <input class="input" value={tr.name} onInput={(e) => {
                         const next = [...draft.settings.qbittorrentRules.trackerRules];
                         next[i] = { ...tr, name: (e.target as HTMLInputElement).value };
@@ -492,7 +492,7 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
                       }} />
                     </div>
                     <div class="field">
-                      <label>Tracker Hosts (comma-separated)</label>
+                      <label>{t.trackerHosts}</label>
                       <input class="input" placeholder="tracker.one.org, tracker.two.org" value={tr.hosts.join(', ')} onInput={(e) => {
                         const next = [...draft.settings.qbittorrentRules.trackerRules];
                         next[i] = { ...tr, hosts: (e.target as HTMLInputElement).value.split(',').map((h) => h.trim()).filter(Boolean) };
@@ -500,7 +500,7 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
                       }} />
                     </div>
                     <div class="field">
-                      <label>Min Ratio / Seed Days</label>
+                      <label>{t.minRatioDays}</label>
                       <div style={{ display: 'flex', gap: 6 }}>
                         <input class="input" type="number" step="0.1" min="0" style={{ width: '50%' }} value={tr.minRatio} onInput={(e) => {
                           const next = [...draft.settings.qbittorrentRules.trackerRules];
@@ -515,15 +515,15 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
                       </div>
                     </div>
                     <div class="field">
-                      <label>Mode</label>
+                      <label>{t.modeLabel}</label>
                       <div style={{ display: 'flex', gap: 6 }}>
                         <select class="select" style={{ flex: 1 }} value={tr.mode} onChange={(e) => {
                           const next = [...draft.settings.qbittorrentRules.trackerRules];
                           next[i] = { ...tr, mode: (e.target as HTMLSelectElement).value as 'any' | 'all' };
                           updateRule({ trackerRules: next });
                         }}>
-                          <option value="any">Ratio OR Days</option>
-                          <option value="all">Ratio AND Days</option>
+                          <option value="any">{t.ratioOrDays}</option>
+                          <option value="all">{t.ratioAndDays}</option>
                         </select>
                         <button class="btn btn-sm btn-danger" onClick={() => updateRule({ trackerRules: draft.settings.qbittorrentRules.trackerRules.filter((_, idx) => idx !== i) })}>✕</button>
                       </div>
@@ -538,24 +538,24 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
           {tab === 'layout' && (
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong>Tabs</strong>
-                <button class="btn btn-sm btn-primary" onClick={() => setDraft((p) => ({ ...p, tabs: [...p.tabs, { id: uid('tab'), name: 'New Tab', order: p.tabs.length }] }))}>+ Add Tab</button>
+                <strong>{t.tabsHeading}</strong>
+                <button class="btn btn-sm btn-primary" onClick={() => setDraft((p) => ({ ...p, tabs: [...p.tabs, { id: uid('tab'), name: 'New Tab', order: p.tabs.length }] }))}>{t.addTab}</button>
               </div>
-              {draft.tabs.map((t, idx) => (
-                <div class="settings-row" key={t.id}>
-                  <input class="input" style={{ flex: 1 }} value={t.name} onInput={(e) => {
+              {draft.tabs.map((tb, idx) => (
+                <div class="settings-row" key={tb.id}>
+                  <input class="input" style={{ flex: 1 }} value={tb.name} onInput={(e) => {
                     const tabs = [...draft.tabs];
-                    tabs[idx] = { ...t, name: (e.target as HTMLInputElement).value };
+                    tabs[idx] = { ...tb, name: (e.target as HTMLInputElement).value };
                     setDraft({ ...draft, tabs });
                   }} />
                   <button class="btn btn-sm" onClick={() => setDraft((p) => ({ ...p, tabs: moveItem(p.tabs, idx, -1) }))}>↑</button>
                   <button class="btn btn-sm" onClick={() => setDraft((p) => ({ ...p, tabs: moveItem(p.tabs, idx, 1) }))}>↓</button>
-                  <button class="btn btn-sm btn-danger" onClick={() => setDraft((p) => ({ ...p, tabs: p.tabs.filter((x) => x.id !== t.id) }))}>✕</button>
+                  <button class="btn btn-sm btn-danger" onClick={() => setDraft((p) => ({ ...p, tabs: p.tabs.filter((x) => x.id !== tb.id) }))}>✕</button>
                 </div>
               ))}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-                <strong>Groups</strong>
-                <button class="btn btn-sm btn-primary" onClick={() => setDraft((p) => ({ ...p, groups: [...p.groups, { id: uid('grp'), tabId: p.tabs[0]?.id || '', name: 'New Group', columns: 3, order: p.groups.length }] }))}>+ Add Group</button>
+                <strong>{t.groupsHeading}</strong>
+                <button class="btn btn-sm btn-primary" onClick={() => setDraft((p) => ({ ...p, groups: [...p.groups, { id: uid('grp'), tabId: p.tabs[0]?.id || '', name: 'New Group', columns: 3, order: p.groups.length }] }))}>{t.addGroup}</button>
               </div>
               {draft.groups.map((g, idx) => (
                 <div class="settings-row" key={g.id} style={{ flexWrap: 'wrap' }}>
@@ -569,7 +569,7 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
                     groups[idx] = { ...g, tabId: (e.target as HTMLSelectElement).value };
                     setDraft({ ...draft, groups });
                   }}>
-                    {draft.tabs.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    {draft.tabs.map((tb) => <option key={tb.id} value={tb.id}>{tb.name}</option>)}
                   </select>
                   <select class="select" value={String(g.columns)} onChange={(e) => {
                     const groups = [...draft.groups];
@@ -590,19 +590,26 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
           {tab === 'general' && (
             <div class="form-grid">
               <div class="field">
-                <label>Dashboard Title</label>
+                <label>{t.dashboardTitle}</label>
                 <input class="input" value={draft.settings.title} onInput={(e) => updateSettings({ title: (e.target as HTMLInputElement).value })} />
               </div>
               <div class="field">
-                <label>Clock Locale</label>
+                <label>{t.language}</label>
+                <select class="select" value={resolveLang(draft.settings.lang, draft.settings.locale)} onChange={(e) => updateSettings({ lang: (e.target as HTMLSelectElement).value as Lang }, true)}>
+                  <option value="es">Español</option>
+                  <option value="en">English</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>{t.clockLocale}</label>
                 <input class="input" placeholder="es-CL or en-US" value={draft.settings.locale} onInput={(e) => updateSettings({ locale: (e.target as HTMLInputElement).value })} />
               </div>
               <div class="field">
-                <label>Stats Refresh Interval (seconds)</label>
+                <label>{t.statsInterval}</label>
                 <input class="input" type="number" min="5" value={draft.settings.statsIntervalSec} onInput={(e) => updateSettings({ statsIntervalSec: parseInt((e.target as HTMLInputElement).value, 10) || 15 })} />
               </div>
               <div class="field">
-                <label>Ping Interval (seconds)</label>
+                <label>{t.pingInterval}</label>
                 <input class="input" type="number" min="10" value={draft.settings.pingIntervalSec} onInput={(e) => updateSettings({ pingIntervalSec: parseInt((e.target as HTMLInputElement).value, 10) || 30 })} />
               </div>
             </div>
@@ -611,13 +618,11 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
           {/* ===== Backup ===== */}
           {tab === 'backup' && (
             <>
-              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                Export creates a safe JSON file with all inline secrets removed (preserving <code>{'${ENV_VAR}'}</code> references) — safe to share or commit.
-              </div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{t.backupDesc}</div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <a class="btn btn-primary" href="/api/config/export" download="luma-config.json">Export Sanitized Config</a>
+                <a class="btn btn-primary" href="/api/config/export" download="luma-config.json">{t.exportBtn}</a>
                 <label class="btn" style={{ cursor: 'pointer' }}>
-                  Import JSON…
+                  {t.importBtn}
                   <input type="file" accept="application/json" onChange={handleImport} style={{ display: 'none' }} />
                 </label>
               </div>
@@ -626,9 +631,9 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
         </div>
 
         <div class="modal-footer">
-          <button class="btn" onClick={handleClose}>Close</button>
+          <button class="btn" onClick={handleClose}>{t.close}</button>
           <button class="btn btn-primary" disabled={saving} onClick={saveAll}>
-            {saving ? 'Saving…' : 'Save Changes'}
+            {saving ? t.saving : t.save}
           </button>
         </div>
       </div>

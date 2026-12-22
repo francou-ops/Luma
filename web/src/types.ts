@@ -42,9 +42,12 @@ export type Density = 'compact' | 'comfortable' | 'spacious';
 export type RadiusStyle = 'sharp' | 'rounded' | 'pill';
 export type HeaderStyle = 'full' | 'compact';
 
+export type Lang = 'en' | 'es';
+
 export interface Settings {
   title: string;
   locale: string;
+  lang?: Lang;
   theme: ThemeId | string;
   accent?: string;
   cardStyle?: CardStyle;

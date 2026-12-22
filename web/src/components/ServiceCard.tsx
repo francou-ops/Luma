@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { api, formatSpeed } from '../api';
+import type { Dict } from '../i18n';
 import type { Service, ServiceStatus, StreamItem } from '../types';
 import { ServiceIcon } from './ServiceIcon';
 import { Sparkline } from './Sparkline';
@@ -7,6 +8,7 @@ import { Sparkline } from './Sparkline';
 interface Props {
   service: Service;
   status?: ServiceStatus;
+  t: Dict;
   showPingMs?: boolean;
   showDescriptions?: boolean;
   onRefresh: () => void;
@@ -22,11 +24,11 @@ function fmtTime(sec?: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-function StreamCard({ stream }: { stream: StreamItem }) {
+function StreamCard({ stream, t }: { stream: StreamItem; t: Dict }) {
   const st = (stream.state || 'playing').toLowerCase();
   const isPaused = st === 'paused';
   const isBuff = st === 'buffering';
-  const stateLabel = isPaused ? 'Paused' : isBuff ? 'Buffering' : 'Playing';
+  const stateLabel = isPaused ? t.paused : isBuff ? t.buffering : t.playing;
   const stateClass = isPaused ? 'paused' : isBuff ? 'buffering' : 'playing';
   const pct = Math.min(Math.max(stream.progressPct || 0, 0), 100);
   const elapsed = fmtTime(stream.elapsedSec);
@@ -69,6 +71,7 @@ function StreamCard({ stream }: { stream: StreamItem }) {
 export function ServiceCard({
   service,
   status,
+  t,
   showPingMs = true,
   showDescriptions = true,
   onRefresh,
@@ -214,7 +217,7 @@ export function ServiceCard({
       {showStreams && stats?.streams && stats.streams.length > 0 && (
         <div class="stream-list">
           {stats.streams.map((st, idx) => (
-            <StreamCard key={idx} stream={st} />
+            <StreamCard key={idx} stream={st} t={t} />
           ))}
         </div>
       )}
@@ -226,7 +229,7 @@ export function ServiceCard({
               <span>
                 {tg.label}:{' '}
                 <strong style={{ color: tg.enabled ? 'var(--green)' : 'var(--amber)' }}>
-                  {tg.enabled ? 'Active' : 'Paused'}
+                  {tg.enabled ? t.active : t.paused}
                 </strong>
               </span>
               <button
@@ -234,7 +237,7 @@ export function ServiceCard({
                 disabled={busyAction === tg.key}
                 onClick={(e) => handleToggle(e, tg.key, tg.enabled)}
               >
-                {tg.enabled ? 'Pause' : 'Enable'}
+                {tg.enabled ? t.pause : t.enable}
               </button>
             </div>
           ))}
@@ -243,7 +246,7 @@ export function ServiceCard({
 
       {showActions && service.type === 'qbittorrent' && onOpenTorrents && (
         <button class="btn btn-sm btn-primary" onClick={() => onOpenTorrents(service.id)}>
-          Manage Torrents & Seed Rules
+          {t.manageTorrents}
         </button>
       )}
 
