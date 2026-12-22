@@ -20,8 +20,10 @@ type DiskMetric struct {
 }
 
 type ContainerInfo struct {
-	Name   string `json:"name"`
-	Status string `json:"status"`
+	Name     string  `json:"name"`
+	Status   string  `json:"status"`
+	Image    string  `json:"image,omitempty"`
+	MemoryMB float64 `json:"memoryMB,omitempty"`
 }
 
 type Snapshot struct {
@@ -218,12 +220,27 @@ func Fetch(ctx context.Context, opt Options, ring *cache.RingSeries) Snapshot {
 	// Containers (optional, v4 array or v5 {"data":[...]})
 	if opt.ShowContainers {
 		var cList []struct {
-			Name   string `json:"name"`
-			Status string `json:"status"`
+			Name        string   `json:"name"`
+			Status      string   `json:"status"`
+			Image       []string `json:"image"`
+			MemoryUsage float64  `json:"memory_usage"`
 		}
 		if getJSONList(ctx, client, prefix+"/containers", &cList) == nil {
 			for _, c := range cList {
-				snap.Containers = append(snap.Containers, ContainerInfo{Name: c.Name, Status: c.Status})
+				img := ""
+				if len(c.Image) > 0 {
+					img = c.Image[0]
+				}
+				memMB := 0.0
+				if c.MemoryUsage > 0 {
+					memMB = round1(c.MemoryUsage / (1024 * 1024))
+				}
+				snap.Containers = append(snap.Containers, ContainerInfo{
+					Name:     c.Name,
+					Status:   c.Status,
+					Image:    img,
+					MemoryMB: memMB,
+				})
 			}
 		}
 	}

@@ -129,10 +129,25 @@ export interface QBitRulesConfig {
 
 export type ThemeId = 'obsidian' | 'aurora' | 'nordic' | 'bento' | 'terminal' | 'daylight';
 export type CardStyle = 'glass' | 'solid' | 'minimal' | 'bento';
-export type LayoutMode = 'classic' | 'tiles';
+export type LayoutMode = 'classic' | 'tiles' | 'command';
 export type Density = 'compact' | 'comfortable' | 'spacious';
 export type RadiusStyle = 'sharp' | 'rounded' | 'pill';
 export type HeaderStyle = 'full' | 'compact';
+
+export interface SidebarConfig {
+  showNowPlaying?: boolean;
+  hideEmptyStream?: boolean;
+  showDisks?: boolean;
+  showActions?: boolean;
+}
+
+export interface CustomTheme {
+  bg?: string;
+  surface?: string;
+  accent?: string;
+  accent2?: string;
+  text?: string;
+}
 
 export type Lang = 'en' | 'es';
 
@@ -142,8 +157,10 @@ export interface Settings {
   lang?: Lang;
   theme: ThemeId | string;
   accent?: string;
+  customTheme?: CustomTheme;
   cardStyle?: CardStyle;
   layoutMode?: LayoutMode;
+  sidebar?: SidebarConfig;
   density?: Density;
   radius?: RadiusStyle;
   headerStyle?: HeaderStyle;
@@ -246,6 +263,8 @@ export interface DiskMetric {
 export interface ContainerInfo {
   name: string;
   status: string;
+  image?: string;
+  memoryMB?: number;
 }
 
 export interface GlancesSnapshot {

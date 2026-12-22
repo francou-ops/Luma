@@ -152,6 +152,52 @@ export function ServiceCard({
   const openHref = service.url || '#';
   const isExternal = /^https?:\/\//i.test(openHref);
 
+  if (layoutMode === 'command') {
+    const firstMetric = showMetrics && stats?.metrics?.[0];
+    const badgeAccent = firstMetric && firstMetric.accent ? firstMetric.accent : '';
+    const isWarn = badgeAccent === 'amber' || badgeAccent === 'yellow';
+    const isOk = badgeAccent === 'green';
+    const subText =
+      glances && !glances.error
+        ? `${glances.cpuPercent}% CPU · ${glances.memPercent}% RAM`
+        : showDescriptions && service.description
+          ? service.description
+          : '';
+    return (
+      <a
+        class={`cmd-tile${service.highlight ? ' hl' : ''}`}
+        href={openHref}
+        target={isExternal ? '_blank' : undefined}
+        rel={isExternal ? 'noopener noreferrer' : undefined}
+        onClick={(e) => {
+          if (service.type === 'qbittorrent' && onOpenTorrents) {
+            e.preventDefault();
+            onOpenTorrents(service.id);
+          }
+        }}
+      >
+        {showPing && (
+          <span
+            class={`ping-dot cmd-tile-dot ${ping ? (ping.online ? 'online' : 'offline') : ''}`}
+            title={ping ? (ping.online ? `Online (${ping.latencyMs}ms)` : 'Offline') : 'Checking...'}
+          />
+        )}
+        <div class="cmd-tile-icon">
+          <ServiceIcon service={service} />
+        </div>
+        <div class="cmd-tile-info">
+          <div class="cmd-tile-name">{service.name}</div>
+          {subText && <div class="cmd-tile-sub">{subText}</div>}
+        </div>
+        {firstMetric && (
+          <span class={`cmd-pill${isOk ? ' ok' : isWarn ? ' warn' : ''}`}>
+            {firstMetric.value} {firstMetric.label}
+          </span>
+        )}
+      </a>
+    );
+  }
+
   if (layoutMode === 'tiles') {
     const hasGlances = !!(glances && !glances.error);
     const hasStreams = !!(showStreams && stats?.streams && stats.streams.length > 0);

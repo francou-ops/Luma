@@ -288,6 +288,7 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
                   <select class="select" value={draft.settings.layoutMode || 'classic'} onChange={(e) => updateSettings({ layoutMode: (e.target as HTMLSelectElement).value as LayoutMode }, true)}>
                     <option value="classic">{t.layoutClassic}</option>
                     <option value="tiles">{t.layoutTiles}</option>
+                    <option value="command">{t.layoutCommand}</option>
                   </select>
                 </div>
                 <div class="field">
@@ -337,6 +338,56 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
                   <input type="checkbox" checked={draft.settings.showGlow !== false} onChange={(e) => updateSettings({ showGlow: (e.target as HTMLInputElement).checked }, true)} />
                   {t.showGlow}
                 </label>
+              </div>
+
+              <div class="field" style={{ paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+                <label>{t.sidebarTitle}</label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={draft.settings.sidebar?.showNowPlaying !== false} onChange={(e) => updateSettings({ sidebar: { ...draft.settings.sidebar, showNowPlaying: (e.target as HTMLInputElement).checked } }, true)} />
+                    {t.sbNowPlaying}
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={draft.settings.sidebar?.hideEmptyStream === true} onChange={(e) => updateSettings({ sidebar: { ...draft.settings.sidebar, hideEmptyStream: (e.target as HTMLInputElement).checked } }, true)} />
+                    {t.sbHideEmpty}
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={draft.settings.sidebar?.showDisks !== false} onChange={(e) => updateSettings({ sidebar: { ...draft.settings.sidebar, showDisks: (e.target as HTMLInputElement).checked } }, true)} />
+                    {t.sbDisks}
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={draft.settings.sidebar?.showActions !== false} onChange={(e) => updateSettings({ sidebar: { ...draft.settings.sidebar, showActions: (e.target as HTMLInputElement).checked } }, true)} />
+                    {t.sbActions}
+                  </label>
+                </div>
+              </div>
+
+              <div class="field" style={{ paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <label style={{ margin: 0 }}>{t.customThemeTitle}</label>
+                  {draft.settings.customTheme && Object.values(draft.settings.customTheme).some(Boolean) && (
+                    <button class="btn btn-sm btn-ghost" onClick={() => updateSettings({ customTheme: {} }, true)}>{t.reset}</button>
+                  )}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8 }}>
+                  {([
+                    ['bg', t.ctBg, '#090a0c'],
+                    ['surface', t.ctSurface, '#111317'],
+                    ['accent', t.ctAccent, '#2dd4bf'],
+                    ['accent2', t.ctAccent2, '#34d399'],
+                    ['text', t.ctText, '#f4f4f5'],
+                  ] as const).map(([key, lbl, fallback]) => (
+                    <label key={key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 9px', borderRadius: 10, background: 'var(--surface-deep)', border: '1px solid var(--border)', fontSize: 11.5, cursor: 'pointer' }}>
+                      <span>{lbl}</span>
+                      <input
+                        type="color"
+                        value={draft.settings.customTheme?.[key] || fallback}
+                        onInput={(e) => updateSettings({ customTheme: { ...draft.settings.customTheme, [key]: (e.target as HTMLInputElement).value } }, true)}
+                        style={{ width: 22, height: 22, border: 'none', background: 'transparent', cursor: 'pointer', padding: 0 }}
+                      />
+                    </label>
+                  ))}
+                </div>
               </div>
             </>
           )}

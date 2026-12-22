@@ -6,8 +6,8 @@ hero:
   text: Tu dashboard homelab ultra-ligero
   tagline: Go (stdlib) + Preact + TypeScript en un único contenedor FROM scratch (~3.2 MB), ~5–15 MiB de RAM, sin base de datos y 100% configurable desde el navegador.
   image:
-    src: /screenshots/dashboard-obsidian.png
-    alt: Luma Dashboard tema Obsidian
+    src: /screenshots/dashboard-command.png
+    alt: Luma Dashboard modo Command
   actions:
     - theme: brand
       text: Quick Start
@@ -22,8 +22,8 @@ hero:
 features:
   - title: Ultra-ligero y SSD-friendly
     details: Binario único de Go sin dependencias externas ni base de datos. Caché SWR y sparklines en RAM. config.json solo se escribe cuando guardas cambios.
-  - title: 100% configurable desde la UI
-    details: Gestiona pestañas, grupos, servicios, integraciones, 6 temas, acentos, idioma (ES/EN) y reglas de qBittorrent sin tocar archivos YAML.
+  - title: 3 modos de diseño + Theme Studio
+    details: Alterna entre Classic, Tiles y Command (paleta sobria + sidebar derecha fija configurable + pestaña Docker dedicada + barra móvil inferior).
   - title: Gestor qBittorrent seguro
     details: Reglas de ratio y días de seeding (any/all), alias de trackers sin passkeys, filtros por GB y borrado estrictamente manual con confirmación.
   - title: Propuestas Cleanup / Limpieza

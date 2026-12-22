@@ -6,11 +6,15 @@ Ships as a single **`FROM scratch` container (~3.2 MB compressed)** that runs in
 
 📖 **[Full Documentation →](https://francou-ops.github.io/Luma/)**
 
-![Luma Dashboard — Obsidian](docs/public/screenshots/dashboard-obsidian.png)
+![Luma Dashboard — Command Mode (Calm Monochrome + Fixed Sidebar)](docs/public/screenshots/dashboard-command.png)
 
-| Torrents Manager (Desktop) | Torrents Manager (Mobile) |
-| :---: | :---: |
-| ![Torrents Desktop](docs/public/screenshots/torrents-desktop.png) | ![Torrents Mobile](docs/public/screenshots/torrents-mobile.png) |
+| Dedicated Docker Tab | Tablet View | Mobile Bottom Nav |
+| :---: | :---: | :---: |
+| ![Docker Tab](docs/public/screenshots/docker-desktop.png) | ![Tablet View](docs/public/screenshots/dashboard-command-tablet.png) | ![Mobile View](docs/public/screenshots/dashboard-command-mobile.png) |
+
+| Classic Mode (Obsidian) | Torrents Manager (Desktop) | Torrents Manager (Mobile) |
+| :---: | :---: | :---: |
+| ![Obsidian](docs/public/screenshots/dashboard-obsidian.png) | ![Torrents Desktop](docs/public/screenshots/torrents-desktop.png) | ![Torrents Mobile](docs/public/screenshots/torrents-mobile.png) |
 
 ---
 

@@ -19,12 +19,28 @@ Todo el aspecto visual de Luma se ajusta en vivo desde **Settings → Appearance
 
 ![Tema Aurora](/screenshots/dashboard-aurora.png)
 
-## Modo de diseño (`Classic` vs `Tiles`)
+## Modo de diseño (`Classic` vs `Tiles` vs `Command`)
 
 Desde **Settings → Appearance → Layout Mode** (`layoutMode` en `config.json`) puedes alternar sin perder tu configuración ni tus temas:
 
 - **`classic` (por defecto):** tarjetas horizontales estilo Homepage.
-- **`tiles`:** grilla bento compacta estilo Homarr con botones/iconos grandes protagonistas, punto de estado en la esquina, métricas en *pills*, **gráficos y barras SVG inline** (sin librerías pesadas) para Glances, Tdarr, qBittorrent y Tautulli, y acciones rápidas táctiles al frente.
+- **`tiles`:** grilla bento compacta estilo Homarr con botones/iconos grandes protagonistas, punto de estado en la esquina, métricas en *pills*, **gráficos y barras SVG inline** (sin librerías pesadas) y acciones rápidas táctiles.
+- **`command`:** paleta monocromática sobria con 1 solo acento (color reservado para estados), **sidebar derecha fija y configurable** (*Now Playing* con carátula, *Espacio en disco*, *Acciones rápidas*), **pestaña `Docker` dedicada** con iconos y barras de RAM, vista tablet compactada y **barra de navegación inferior nativa en móvil**.
+
+![Modo Command en escritorio](/screenshots/dashboard-command.png)
+
+![Pestaña Docker dedicada](/screenshots/docker-desktop.png)
+
+![Modo Command en tablet](/screenshots/dashboard-command-tablet.png)
+
+![Modo Command en móvil](/screenshots/dashboard-command-mobile.png)
+
+## Sidebar derecha configurable y Creador de Temas
+
+En **Settings → Appearance** también puedes:
+
+- Activar o desactivar cada widget de la sidebar derecha (`showNowPlaying`, `hideEmptyStream`, `showDisks`, `showActions`).
+- Personalizar los 5 colores base de tu propio tema (**Custom Theme Studio**: `Background`, `Card Surface`, `Primary Accent`, `Secondary Accent`, `Text Color`), guardados únicamente en `data/config.json` (sin base de datos).
 
 ![Modo Tiles en escritorio](/screenshots/dashboard-tiles.png)
 

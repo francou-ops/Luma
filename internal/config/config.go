@@ -35,22 +35,39 @@ type Config struct {
 	Services []Service `json:"services"`
 }
 
+type SidebarConfig struct {
+	ShowNowPlaying  *bool `json:"showNowPlaying,omitempty"`
+	HideEmptyStream *bool `json:"hideEmptyStream,omitempty"`
+	ShowDisks       *bool `json:"showDisks,omitempty"`
+	ShowActions     *bool `json:"showActions,omitempty"`
+}
+
+type CustomTheme struct {
+	Bg      string `json:"bg,omitempty"`
+	Surface string `json:"surface,omitempty"`
+	Accent  string `json:"accent,omitempty"`
+	Accent2 string `json:"accent2,omitempty"`
+	Text    string `json:"text,omitempty"`
+}
+
 type Settings struct {
-	Title            string          `json:"title"`
-	Locale           string          `json:"locale"`
-	Lang             string          `json:"lang,omitempty"` // "en" or "es"
-	Theme            string          `json:"theme"`
-	Accent           string          `json:"accent,omitempty"`
-	CardStyle        string          `json:"cardStyle,omitempty"`   // "glass", "solid", "minimal", "bento"
-	LayoutMode       string          `json:"layoutMode,omitempty"`  // "classic", "tiles"
-	Density          string          `json:"density,omitempty"`     // "compact", "comfortable", "spacious"
-	Radius           string          `json:"radius,omitempty"`      // "sharp", "rounded", "pill"
-	HeaderStyle      string          `json:"headerStyle,omitempty"` // "full", "compact"
-	ShowPingMs       *bool           `json:"showPingMs,omitempty"`
-	ShowDescriptions *bool           `json:"showDescriptions,omitempty"`
-	ShowGlow         *bool           `json:"showGlow,omitempty"`
-	PingIntervalSec  int             `json:"pingIntervalSec"`
-	StatsIntervalSec int             `json:"statsIntervalSec"`
+	Title            string             `json:"title"`
+	Locale           string             `json:"locale"`
+	Lang             string             `json:"lang,omitempty"` // "en" or "es"
+	Theme            string             `json:"theme"`
+	Accent           string             `json:"accent,omitempty"`
+	CustomTheme      CustomTheme        `json:"customTheme,omitempty"`
+	CardStyle        string             `json:"cardStyle,omitempty"`  // "glass", "solid", "minimal", "bento"
+	LayoutMode       string             `json:"layoutMode,omitempty"` // "classic", "tiles", "command"
+	Sidebar          SidebarConfig      `json:"sidebar,omitempty"`
+	Density          string             `json:"density,omitempty"`     // "compact", "comfortable", "spacious"
+	Radius           string             `json:"radius,omitempty"`      // "sharp", "rounded", "pill"
+	HeaderStyle      string             `json:"headerStyle,omitempty"` // "full", "compact"
+	ShowPingMs       *bool              `json:"showPingMs,omitempty"`
+	ShowDescriptions *bool              `json:"showDescriptions,omitempty"`
+	ShowGlow         *bool              `json:"showGlow,omitempty"`
+	PingIntervalSec  int                `json:"pingIntervalSec"`
+	StatsIntervalSec int                `json:"statsIntervalSec"`
 	QBitRules        QBitRulesConfig    `json:"qbittorrentRules"`
 	CleanupRules     CleanupRulesConfig `json:"cleanupRules"`
 }
@@ -216,9 +233,21 @@ func Normalize(c *Config) {
 		c.Settings.CardStyle = "glass"
 	}
 	switch c.Settings.LayoutMode {
-	case "classic", "tiles":
+	case "classic", "tiles", "command":
 	default:
 		c.Settings.LayoutMode = "classic"
+	}
+	if c.Settings.Sidebar.ShowNowPlaying == nil {
+		c.Settings.Sidebar.ShowNowPlaying = boolPtr(true)
+	}
+	if c.Settings.Sidebar.HideEmptyStream == nil {
+		c.Settings.Sidebar.HideEmptyStream = boolPtr(false)
+	}
+	if c.Settings.Sidebar.ShowDisks == nil {
+		c.Settings.Sidebar.ShowDisks = boolPtr(true)
+	}
+	if c.Settings.Sidebar.ShowActions == nil {
+		c.Settings.Sidebar.ShowActions = boolPtr(true)
 	}
 	switch c.Settings.Density {
 	case "compact", "comfortable", "spacious":
