@@ -11,6 +11,9 @@ bin/
 dist/
 web/node_modules/
 web/dist/
+docs/node_modules/
+docs/.vitepress/dist/
+docs/.vitepress/cache/
 coverage.out
 
 # OS / Editor

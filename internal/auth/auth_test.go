@@ -41,3 +41,39 @@ func TestPinAuthCookieFlow(t *testing.T) {
 		t.Fatal("cookie should remain valid across restarts with same PIN")
 	}
 }
+
+func TestClientIPTrustedProxy(t *testing.T) {
+	reqPublic := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	reqPublic.RemoteAddr = "203.0.113.10:12345"
+	reqPublic.Header.Set("X-Forwarded-For", "198.51.100.7")
+	if got := ClientIP(reqPublic); got != "203.0.113.10" {
+		t.Fatalf("expected direct public IP, got %s", got)
+	}
+
+	reqProxy := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	reqProxy.RemoteAddr = "127.0.0.1:45678"
+	reqProxy.Header.Set("X-Forwarded-For", "198.51.100.7, 127.0.0.1")
+	if got := ClientIP(reqProxy); got != "198.51.100.7" {
+		t.Fatalf("expected forwarded IP from loopback proxy, got %s", got)
+	}
+}
+
+func TestRequireActionHeader(t *testing.T) {
+	h := RequireActionHeader(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	rr := httptest.NewRecorder()
+	h(rr, httptest.NewRequest(http.MethodPost, "/api/config", nil))
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 without action header, got %d", rr.Code)
+	}
+
+	rr2 := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/config", nil)
+	req.Header.Set(ActionHdr, "1")
+	h(rr2, req)
+	if rr2.Code != http.StatusOK {
+		t.Fatalf("expected 200 with action header, got %d", rr2.Code)
+	}
+}

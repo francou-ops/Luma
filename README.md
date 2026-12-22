@@ -4,6 +4,14 @@ Ultra-lightweight, SSD-friendly, customizable self-hosted homelab dashboard buil
 
 Ships as a single **`FROM scratch` container (~3.2 MB compressed)** that runs in **~5–15 MiB of RAM** with **zero database** and **zero constant disk writes**.
 
+📖 **[Full Documentation →](https://francou-ops.github.io/Luma/)**
+
+![Luma Dashboard — Obsidian](docs/public/screenshots/dashboard-obsidian.png)
+
+| Torrents Manager (Desktop) | Torrents Manager (Mobile) |
+| :---: | :---: |
+| ![Torrents Desktop](docs/public/screenshots/torrents-desktop.png) | ![Torrents Mobile](docs/public/screenshots/torrents-mobile.png) |
+
 ---
 
 ## Features

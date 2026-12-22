@@ -1,0 +1,66 @@
+---
+layout: home
+
+hero:
+  name: Luma
+  text: Tu dashboard homelab ultra-ligero
+  tagline: Go (stdlib) + Preact + TypeScript en un único contenedor FROM scratch (~3.2 MB), ~5–15 MiB de RAM, sin base de datos y 100% configurable desde el navegador.
+  image:
+    src: /screenshots/dashboard-obsidian.png
+    alt: Luma Dashboard tema Obsidian
+  actions:
+    - theme: brand
+      text: Quick Start
+      link: /guide/quick-start
+    - theme: alt
+      text: Integraciones
+      link: /guide/integrations
+    - theme: alt
+      text: Ver en GitHub
+      link: https://github.com/francou-ops/Luma
+
+features:
+  - title: Ultra-ligero y SSD-friendly
+    details: Binario único de Go sin dependencias externas ni base de datos. Caché SWR y sparklines en RAM. config.json solo se escribe cuando guardas cambios.
+  - title: 100% configurable desde la UI
+    details: Gestiona pestañas, grupos, servicios, integraciones, 6 temas, acentos, idioma (ES/EN) y reglas de qBittorrent sin tocar archivos YAML.
+  - title: Gestor qBittorrent seguro
+    details: Reglas de ratio y días de seeding (any/all), alias de trackers sin passkeys, filtros por GB y borrado estrictamente manual con confirmación.
+  - title: Seguridad por diseño
+    details: Secretos solo en el servidor (${ENV_VAR} o config.json 0600), header CSRF X-Dashboard-Action, PIN opcional con cookie HttpOnly de 30 días y read_only true.
+---
+
+## Vista previa
+
+![Luma Dashboard — Tema Obsidian](/screenshots/dashboard-obsidian.png)
+
+## Arranque rápido en 1 minuto
+
+```yaml
+services:
+  luma:
+    image: ghcr.io/francou-ops/luma:latest
+    container_name: luma
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 64m
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "1"
+```
+
+```bash
+docker compose up -d
+```
+
+Luego abre `http://<tu-host>:3000`, pulsa **Settings (⚙)** y empieza a agregar tus servicios.
