@@ -52,10 +52,14 @@ const EN = {
   editRules: 'Edit Seed Rules',
   all: 'All',
   ready: 'Ready',
+  readyOne: 'Ready',
   inProgress: 'In progress',
   pending: 'Pending',
+  pendingOne: 'Pending',
   downloading: 'Downloading',
+  pausedOne: 'Paused',
   errors: 'Errors',
+  filtersBtn: 'Filters',
   reclaimable: 'Reclaimable',
   reclaimTip: 'Total disk size of torrents meeting seed rules',
   searchPlaceholder: 'Search name, tracker, category…',
@@ -224,10 +228,14 @@ const ES: typeof EN = {
   editRules: 'Editar reglas de seed',
   all: 'Todos',
   ready: 'Listos',
+  readyOne: 'Listo',
   inProgress: 'En progreso',
   pending: 'Faltan',
+  pendingOne: 'Falta',
   downloading: 'Descargando',
+  pausedOne: 'Pausado',
   errors: 'Errores',
+  filtersBtn: 'Filtros',
   reclaimable: 'Liberable',
   reclaimTip: 'Espacio total en disco de los torrents que cumplen la regla',
   searchPlaceholder: 'Buscar nombre, tracker, categoría…',
@@ -361,11 +369,11 @@ export function getDict(lang: Lang): Dict {
 
 export function statusLabel(group: TorrentStatusGroup, t: Dict): string {
   switch (group) {
-    case 'ready': return t.ready;
+    case 'ready': return t.readyOne;
     case 'progress': return t.inProgress;
-    case 'early': return t.pending;
+    case 'early': return t.pendingOne;
     case 'downloading': return t.downloading;
-    case 'paused': return t.paused;
+    case 'paused': return t.pausedOne;
     case 'error': return 'Error';
   }
 }

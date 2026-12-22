@@ -35,6 +35,16 @@ export function QBitView({ qbitServices, initialServiceId, t, onOpenRules }: Pro
   const [maxGB, setMaxGB] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>('seedDays');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  const activeFilterCount =
+    (category !== 'all' ? 1 : 0) +
+    (tracker !== 'all' ? 1 : 0) +
+    (minGB !== '' ? 1 : 0) +
+    (maxGB !== '' ? 1 : 0);
+
+  // Make dot-separated release names cleanly readable on narrow mobile screens
+  const readableName = (raw: string) => raw.replace(/[._]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
 
   // Selection & safe delete modal
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -267,76 +277,88 @@ export function QBitView({ qbitServices, initialServiceId, t, onOpenRules }: Pro
       )}
 
       {/* Filters including GB size filter */}
-      <div class="filters-bar">
-        <input
-          class="input"
-          type="search"
-          placeholder={t.searchPlaceholder}
-          value={search}
-          onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
-          style={{ flex: '1 1 200px' }}
-        />
-        <select class="select" value={category} onChange={(e) => setCategory((e.target as HTMLSelectElement).value)}>
-          <option value="all">{t.allCategories}</option>
-          <option value="__none__">{t.noCategory}</option>
-          {data?.categories.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-        <select class="select" value={tracker} onChange={(e) => setTracker((e.target as HTMLSelectElement).value)}>
-          <option value="all">{t.allTrackers}</option>
-          {data?.trackers.map((tr) => <option key={tr} value={tr}>{tr}</option>)}
-        </select>
-        <input
-          class="input"
-          type="number"
-          min="0"
-          step="0.5"
-          placeholder={t.minGB}
-          value={minGB}
-          onInput={(e) => setMinGB((e.target as HTMLInputElement).value)}
-          style={{ width: 88 }}
-        />
-        <input
-          class="input"
-          type="number"
-          min="0"
-          step="0.5"
-          placeholder={t.maxGB}
-          value={maxGB}
-          onInput={(e) => setMaxGB((e.target as HTMLInputElement).value)}
-          style={{ width: 88 }}
-        />
-        <div class="mobile-sort-only">
-          <select class="select" value={sortBy} onChange={(e) => handleSort((e.target as HTMLSelectElement).value as SortKey)}>
-            <option value="seedDays">{t.sortSeed}</option>
-            <option value="sizeBytes">{t.sortSize}</option>
-            <option value="ratio">{t.sortRatio}</option>
-            <option value="overallProgress">{t.sortStatus}</option>
-            <option value="upSpeed">{t.sortSpeed}</option>
-            <option value="addedOn">{t.sortAdded}</option>
-            <option value="name">{t.sortName}</option>
-          </select>
-          <button class="btn btn-sm" onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}>
-            {sortDir === 'asc' ? t.asc : t.desc}
+      <div class={`filters-bar${mobileFiltersOpen ? ' open' : ''}`}>
+        <div class="search-row">
+          <input
+            class="input search-input"
+            type="search"
+            placeholder={t.searchPlaceholder}
+            value={search}
+            onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
+          />
+          <button
+            type="button"
+            class={`btn mobile-filter-toggle${mobileFiltersOpen || activeFilterCount > 0 ? ' btn-primary' : ''}`}
+            onClick={() => setMobileFiltersOpen((v) => !v)}
+          >
+            {t.filtersBtn}{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''} {mobileFiltersOpen ? '▴' : '▾'}
           </button>
         </div>
-        <div style={{ width: '100%', display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 2 }}>
-          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t.sizeLabel}</span>
-          {SIZE_PRESETS.map((p) => (
-            <button
-              key={p.label}
-              class={`btn btn-sm${minGB === p.min && maxGB === '' ? ' btn-primary' : ''}`}
-              onClick={() => { setMinGB(p.min); setMaxGB(''); }}
-            >
-              {p.label}
+        <div class="filters-collapsible">
+          <select class="select" value={category} onChange={(e) => setCategory((e.target as HTMLSelectElement).value)}>
+            <option value="all">{t.allCategories}</option>
+            <option value="__none__">{t.noCategory}</option>
+            {data?.categories.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <select class="select" value={tracker} onChange={(e) => setTracker((e.target as HTMLSelectElement).value)}>
+            <option value="all">{t.allTrackers}</option>
+            {data?.trackers.map((tr) => <option key={tr} value={tr}>{tr}</option>)}
+          </select>
+          <div class="gb-pair">
+            <input
+              class="input"
+              type="number"
+              min="0"
+              step="0.5"
+              placeholder={t.minGB}
+              value={minGB}
+              onInput={(e) => setMinGB((e.target as HTMLInputElement).value)}
+            />
+            <input
+              class="input"
+              type="number"
+              min="0"
+              step="0.5"
+              placeholder={t.maxGB}
+              value={maxGB}
+              onInput={(e) => setMaxGB((e.target as HTMLInputElement).value)}
+            />
+          </div>
+          <div class="mobile-sort-only">
+            <select class="select" style={{ flex: 1 }} value={sortBy} onChange={(e) => handleSort((e.target as HTMLSelectElement).value as SortKey)}>
+              <option value="seedDays">{t.sortSeed}</option>
+              <option value="sizeBytes">{t.sortSize}</option>
+              <option value="ratio">{t.sortRatio}</option>
+              <option value="overallProgress">{t.sortStatus}</option>
+              <option value="upSpeed">{t.sortSpeed}</option>
+              <option value="addedOn">{t.sortAdded}</option>
+              <option value="name">{t.sortName}</option>
+            </select>
+            <button class="btn" onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}>
+              {sortDir === 'asc' ? t.asc : t.desc}
             </button>
-          ))}
-          <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-            <button class="btn btn-sm" onClick={selectReadyVisible}>{t.selectReady}</button>
-            <button class="btn btn-sm" onClick={selectAllVisible}>{t.selectVisible} ({filtered.length})</button>
-            {selected.size > 0 && (
-              <button class="btn btn-sm btn-ghost" onClick={() => setSelected(new Set())}>{t.clear}</button>
-            )}
-          </span>
+          </div>
+          <div class="size-actions-row">
+            <div class="size-presets-scroll">
+              <span class="size-lbl">{t.sizeLabel}</span>
+              {SIZE_PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  class={`btn btn-sm${minGB === p.min && maxGB === '' ? ' btn-primary' : ''}`}
+                  onClick={() => { setMinGB(p.min); setMaxGB(''); }}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <div class="select-actions-row">
+              <button class="btn btn-sm" onClick={selectReadyVisible}>{t.selectReady}</button>
+              <button class="btn btn-sm" onClick={selectAllVisible}>{t.selectVisible} ({filtered.length})</button>
+              {selected.size > 0 && (
+                <button class="btn btn-sm btn-ghost" onClick={() => setSelected(new Set())}>{t.clear}</button>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -450,44 +472,50 @@ export function QBitView({ qbitServices, initialServiceId, t, onOpenRules }: Pro
       </div>
 
       {/* Mobile Cards */}
-      <div class="qbit-cards-mobile">
+      <div class={`qbit-cards-mobile${selectedTorrents.length > 0 ? ' has-bulk' : ''}`}>
         {filtered.map((item) => (
           <div key={item.hash} class={`t-card b-${item.statusGroup}`}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-              <input type="checkbox" checked={selected.has(item.hash)} onChange={() => toggleSelect(item.hash)} style={{ marginTop: 3 }} />
+            <div class="t-card-top">
+              <label class="t-check-wrap">
+                <input type="checkbox" checked={selected.has(item.hash)} onChange={() => toggleSelect(item.hash)} />
+              </label>
               <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontWeight: 600, fontSize: 13.5, wordBreak: 'break-word' }}>{item.name}</div>
+                <div class="t-card-title" title={item.name}>{readableName(item.name)}</div>
                 <div class="torrent-meta">
                   <span class={`status-pill sp-${item.statusGroup}`}>{statusLabel(item.statusGroup, t)}</span>
-                  <span class="mini-tag">{formatBytes(item.sizeBytes)}</span>
+                  <span class="mini-tag mono-num"><strong>{formatBytes(item.sizeBytes)}</strong></span>
                   <span class="mini-tag">{item.trackerAlias}</span>
                   {item.category && <span class="mini-tag">{item.category}</span>}
                 </div>
               </div>
             </div>
-            <div class="prog-stack">
-              <div class="prog-line">
-                <span>{t.colRatio}</span>
-                <strong>{item.ratio.toFixed(2)} / {item.minRatio}</strong>
+            <div class="t-stats-grid">
+              <div class="t-stat-cell">
+                <div class="prog-line">
+                  <span style={{ color: 'var(--text-muted)' }}>{t.colRatio}</span>
+                  <strong class="mono-num">{item.ratio.toFixed(2)} / {item.minRatio}</strong>
+                </div>
+                <div class="prog-track">
+                  <div class={`prog-fill ${progClass(item.ratioProgress, item.ratioMet)}`} style={{ width: `${item.ratioProgress}%` }} />
+                </div>
               </div>
-              <div class="prog-track">
-                <div class={`prog-fill ${progClass(item.ratioProgress, item.ratioMet)}`} style={{ width: `${item.ratioProgress}%` }} />
-              </div>
-              <div class="prog-line">
-                <span>{t.colSeed}</span>
-                <strong>{item.seedDays.toFixed(1)} / {item.minSeedDays}d</strong>
-              </div>
-              <div class="prog-track">
-                <div class={`prog-fill ${progClass(item.timeProgress, item.timeMet)}`} style={{ width: `${item.timeProgress}%` }} />
+              <div class="t-stat-cell">
+                <div class="prog-line">
+                  <span style={{ color: 'var(--text-muted)' }}>{t.colSeed}</span>
+                  <strong class="mono-num">{item.seedDays.toFixed(1)} / {item.minSeedDays}d</strong>
+                </div>
+                <div class="prog-track">
+                  <div class={`prog-fill ${progClass(item.timeProgress, item.timeMet)}`} style={{ width: `${item.timeProgress}%` }} />
+                </div>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div class="t-card-actions">
               {item.statusGroup === 'paused' ? (
-                <button class="btn btn-sm" style={{ flex: 1 }} onClick={() => runPauseResume('start', [item.hash])}>{t.resume}</button>
+                <button class="btn" onClick={() => runPauseResume('start', [item.hash])}>{t.resume}</button>
               ) : (
-                <button class="btn btn-sm" style={{ flex: 1 }} onClick={() => runPauseResume('stop', [item.hash])}>{t.pause}</button>
+                <button class="btn" onClick={() => runPauseResume('stop', [item.hash])}>{t.pause}</button>
               )}
-              <button class="btn btn-sm btn-danger" style={{ flex: 1 }} onClick={() => openDeleteModal([item])}>{t.delete}…</button>
+              <button class="btn btn-danger" onClick={() => openDeleteModal([item])}>{t.delete}…</button>
             </div>
           </div>
         ))}
