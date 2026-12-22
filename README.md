@@ -137,6 +137,12 @@ No personal configuration, IPs, domains, or API keys are included in this reposi
 
 ---
 
+## Inspiration
+
+Luma takes inspiration from the widget layout and visual philosophy of [Homepage](https://github.com/gethomepage/homepage), rewritten from scratch in **Go (stdlib only) + Preact** for minimal RAM usage, zero database, and safe interactive actions.
+
+---
+
 ## License
 
 MIT

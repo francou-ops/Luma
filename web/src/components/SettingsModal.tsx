@@ -10,6 +10,7 @@ import type {
   HeaderStyle,
   IntegrationMeta,
   Lang,
+  LayoutMode,
   PlexLibrary,
   RadiusStyle,
   Service,
@@ -282,6 +283,13 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
               </div>
 
               <div class="form-grid">
+                <div class="field">
+                  <label>{t.layoutMode}</label>
+                  <select class="select" value={draft.settings.layoutMode || 'classic'} onChange={(e) => updateSettings({ layoutMode: (e.target as HTMLSelectElement).value as LayoutMode }, true)}>
+                    <option value="classic">{t.layoutClassic}</option>
+                    <option value="tiles">{t.layoutTiles}</option>
+                  </select>
+                </div>
                 <div class="field">
                   <label>{t.cardStyle}</label>
                   <select class="select" value={draft.settings.cardStyle || 'glass'} onChange={(e) => updateSettings({ cardStyle: (e.target as HTMLSelectElement).value as CardStyle }, true)}>

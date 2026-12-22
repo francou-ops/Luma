@@ -14,6 +14,7 @@ function applyAppearance(s: Settings) {
   document.title = s.title || 'Luma';
   document.body.dataset.theme = s.theme || 'obsidian';
   document.body.dataset.cardStyle = s.cardStyle || 'glass';
+  document.body.dataset.layoutMode = s.layoutMode || 'classic';
   document.body.dataset.density = s.density || 'comfortable';
   document.body.dataset.radius = s.radius || 'rounded';
   document.body.dataset.glow = s.showGlow === false ? 'off' : 'on';
@@ -307,13 +308,14 @@ export function App() {
           return (
             <section class="group-section" key={group.id}>
               <h2 class="group-title">{group.name}</h2>
-              <div class="cards-grid" style={{ ['--cols' as string]: String(group.columns || 3) }}>
+              <div class={`cards-grid${config.settings.layoutMode === 'tiles' ? ' cards-grid-tiles' : ''}`} style={{ ['--cols' as string]: String(group.columns || 3) }}>
                 {groupSvcs.map((svc) => (
                   <ServiceCard
                     key={svc.id}
                     service={svc}
                     status={status?.services[svc.id]}
                     t={t}
+                    layoutMode={config.settings.layoutMode || 'classic'}
                     showPingMs={config.settings.showPingMs !== false}
                     showDescriptions={config.settings.showDescriptions !== false}
                     onRefresh={() => loadStatus(true)}

@@ -42,6 +42,7 @@ type Settings struct {
 	Theme            string          `json:"theme"`
 	Accent           string          `json:"accent,omitempty"`
 	CardStyle        string          `json:"cardStyle,omitempty"`   // "glass", "solid", "minimal", "bento"
+	LayoutMode       string          `json:"layoutMode,omitempty"`  // "classic", "tiles"
 	Density          string          `json:"density,omitempty"`     // "compact", "comfortable", "spacious"
 	Radius           string          `json:"radius,omitempty"`      // "sharp", "rounded", "pill"
 	HeaderStyle      string          `json:"headerStyle,omitempty"` // "full", "compact"
@@ -149,6 +150,7 @@ func DefaultConfig() Config {
 			Theme:            "obsidian",
 			Accent:           "",
 			CardStyle:        "glass",
+			LayoutMode:       "classic",
 			Density:          "comfortable",
 			Radius:           "rounded",
 			HeaderStyle:      "full",
@@ -212,6 +214,11 @@ func Normalize(c *Config) {
 	case "glass", "solid", "minimal", "bento":
 	default:
 		c.Settings.CardStyle = "glass"
+	}
+	switch c.Settings.LayoutMode {
+	case "classic", "tiles":
+	default:
+		c.Settings.LayoutMode = "classic"
 	}
 	switch c.Settings.Density {
 	case "compact", "comfortable", "spacious":

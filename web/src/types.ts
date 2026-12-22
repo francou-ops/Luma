@@ -129,6 +129,7 @@ export interface QBitRulesConfig {
 
 export type ThemeId = 'obsidian' | 'aurora' | 'nordic' | 'bento' | 'terminal' | 'daylight';
 export type CardStyle = 'glass' | 'solid' | 'minimal' | 'bento';
+export type LayoutMode = 'classic' | 'tiles';
 export type Density = 'compact' | 'comfortable' | 'spacious';
 export type RadiusStyle = 'sharp' | 'rounded' | 'pill';
 export type HeaderStyle = 'full' | 'compact';
@@ -142,6 +143,7 @@ export interface Settings {
   theme: ThemeId | string;
   accent?: string;
   cardStyle?: CardStyle;
+  layoutMode?: LayoutMode;
   density?: Density;
   radius?: RadiusStyle;
   headerStyle?: HeaderStyle;

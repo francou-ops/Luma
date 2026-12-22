@@ -66,3 +66,7 @@ docker compose up -d
 ```
 
 Luego abre `http://<tu-host>:3000`, pulsa **Settings (⚙)** y empieza a agregar tus servicios.
+
+## Inspiración
+
+Luma se inspira en el diseño y la filosofía de widgets de [Homepage](https://github.com/gethomepage/homepage), pero está reescrito desde cero en **Go (stdlib) + Preact** para lograr un consumo mínimo de RAM y ofrecer acciones interactivas seguras.

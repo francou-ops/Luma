@@ -19,6 +19,17 @@ Todo el aspecto visual de Luma se ajusta en vivo desde **Settings → Appearance
 
 ![Tema Aurora](/screenshots/dashboard-aurora.png)
 
+## Modo de diseño (`Classic` vs `Tiles`)
+
+Desde **Settings → Appearance → Layout Mode** (`layoutMode` en `config.json`) puedes alternar sin perder tu configuración ni tus temas:
+
+- **`classic` (por defecto):** tarjetas horizontales estilo Homepage.
+- **`tiles`:** grilla bento compacta estilo Homarr con botones/iconos grandes protagonistas, punto de estado en la esquina, métricas en *pills*, **gráficos y barras SVG inline** (sin librerías pesadas) para Glances, Tdarr, qBittorrent y Tautulli, y acciones rápidas táctiles al frente.
+
+![Modo Tiles en escritorio](/screenshots/dashboard-tiles.png)
+
+![Modo Tiles en móvil](/screenshots/dashboard-tiles-mobile.png)
+
 ## Opciones de diseño en vivo
 
 - **Custom Accent Color:** sobrescribe el color de acento principal del tema seleccionado.
