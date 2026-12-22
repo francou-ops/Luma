@@ -13,12 +13,12 @@ COPY go.mod ./
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY --from=web-builder /src/web/dist ./internal/static/dist
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/dashboard-homelab ./cmd/server
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/luma ./cmd/server
 
 # Stage 3: Ultra-minimal runtime image (~10 MB, TLS certs included)
 FROM scratch
 COPY --from=go-builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=go-builder /out/dashboard-homelab /dashboard-homelab
+COPY --from=go-builder /out/luma /luma
 
 ENV PORT=3000
 ENV DATA_DIR=/data
@@ -26,4 +26,4 @@ ENV DATA_DIR=/data
 EXPOSE 3000
 VOLUME ["/data"]
 
-ENTRYPOINT ["/dashboard-homelab"]
+ENTRYPOINT ["/luma"]

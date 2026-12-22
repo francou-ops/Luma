@@ -37,12 +37,39 @@ Ships as a single **`FROM scratch` container (~3.2 MB compressed)** that runs in
 
 ---
 
+## Media Cleanup / Proposals (Maintainerr Replacement)
+
+Luma includes an optional, zero-database **Cleanup** tab that proposes stale or unwatched movies, series, and anime using **Plex** watch history — with **zero background polling** and **strictly manual deletion** (nothing is ever deleted automatically).
+
+### Prerequisites (Integrations)
+- **Plex** *(required)*: Must be added and enabled in **Settings → Services** (with `X-Plex-Token` or `${PLEX_TOKEN}`). Luma reads your library list, item dates, episode dates, and `/status/sessions/history/all` (multi-user watch dates without exposing usernames).
+- **Tautulli** *(recommended)*: Optional but strongly recommended if multiple users share Plex, so Luma can merge Tautulli's watch history when checking whether a title is still watched.
+- **Radarr / Sonarr** *(optional, required for manual delete)*: Matches titles by `tmdbId` / `tvdbId` to display exact disk usage (`sizeOnDisk`) and enable manual **Delete** (files + Radarr/Sonarr record, with an optional import-exclusion checkbox).
+
+### How to Configure
+1. Open **Settings (⚙) → Services** and add **Plex** (plus **Tautulli**, **Radarr**, and/or **Sonarr** if you use them).
+2. Open **Settings (⚙) → Cleanup**:
+   - Check **Show Cleanup tab**.
+   - Optionally enable **Merge multi-user watch history from Tautulli** and adjust **Memory cache TTL (minutes)** (default `15`).
+   - Click **Load Plex libraries** and then **+ Add Rule**.
+   - For each rule (e.g., *Movies*, *Series*, *Anime*), configure:
+     - **Plex Library** & **Type** (`Movie` or `Series / Anime`)
+     - **Unwatched added > (days)** (e.g. `60` or `90`)
+     - **Last watched > (days)** (e.g. `90`)
+     - **No new episode > (days)** *(shows only)*
+     - Optional **Min/Max GB** filter, **Watch history scope** (`Any user` / `Owner only`), **Protect monitored items**, **Protect recently re-imported shows**, and linked **Radarr / Sonarr** instance.
+3. Click **Save Changes**. Open the new **Cleanup** tab to inspect proposals, filter by rule/status/GB, **Ignore** items (stored in `config.json`), or manually **Delete…** with explicit confirmation.
+
+> **SSD-friendly:** No database is created. Proposals live only in RAM for the cache TTL when you open the tab. `config.json` is written atomically only when you save rules or ignore/restore items.
+
+---
+
 ## Supported Integrations
 
 | Category | Integration | Features |
 | :--- | :--- | :--- |
 | **Downloads** | **qBittorrent** (v4 & v5) | Interactive torrent manager, seed rules, tracker aliases, GB filters, manual pause/resume/delete |
-| **Media** | **Plex** | Active streams counter & rich *Now Playing* cards |
+| **Media** | **Plex** | Active streams counter, *Now Playing* cards & data source for **Cleanup Proposals** |
 | **Media** | **Tautulli** | Live streams with user, paused/playing state, quality, decision, Mbps & progress |
 | **Media** | **Tdarr** | Queue, processed count, and disk space saved |
 | **Automation** | **Radarr / Sonarr** | Wanted/missing count, queue, and total library items |

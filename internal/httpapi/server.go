@@ -88,6 +88,12 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/qbittorrent/torrents/start", s.auth.RequireAuth(auth.RequireActionHeader(s.handleQBitAction("start"))))
 	s.mux.HandleFunc("POST /api/qbittorrent/torrents/delete", s.auth.RequireAuth(auth.RequireActionHeader(s.handleQBitDelete)))
 
+	// Media cleanup proposals endpoints (strictly manual actions, zero DB)
+	s.mux.HandleFunc("GET /api/cleanup/libraries", s.auth.RequireAuth(s.handleCleanupLibraries))
+	s.mux.HandleFunc("GET /api/cleanup/proposals", s.auth.RequireAuth(s.handleCleanupProposals))
+	s.mux.HandleFunc("POST /api/cleanup/exclusions", s.auth.RequireAuth(auth.RequireActionHeader(s.handleCleanupExclusions)))
+	s.mux.HandleFunc("POST /api/cleanup/delete", s.auth.RequireAuth(auth.RequireActionHeader(s.handleCleanupDelete)))
+
 	// Embedded SPA static files
 	dist, err := static.Dist()
 	if err == nil {

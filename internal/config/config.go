@@ -50,7 +50,8 @@ type Settings struct {
 	ShowGlow         *bool           `json:"showGlow,omitempty"`
 	PingIntervalSec  int             `json:"pingIntervalSec"`
 	StatsIntervalSec int             `json:"statsIntervalSec"`
-	QBitRules        QBitRulesConfig `json:"qbittorrentRules"`
+	QBitRules        QBitRulesConfig    `json:"qbittorrentRules"`
+	CleanupRules     CleanupRulesConfig `json:"cleanupRules"`
 }
 
 func boolPtr(v bool) *bool { return &v }
@@ -61,6 +62,40 @@ type QBitRulesConfig struct {
 	Mode            string        `json:"mode"` // "any" or "all"
 	WarnProgressPct float64       `json:"warnProgressPct"`
 	TrackerRules    []TrackerRule `json:"trackerRules"`
+}
+
+type CleanupRulesConfig struct {
+	Enabled            bool               `json:"enabled"`
+	UseTautulliHistory bool               `json:"useTautulliHistory"`
+	CacheMinutes       int                `json:"cacheMinutes"`
+	Rules              []CleanupRule      `json:"rules"`
+	Exclusions         []CleanupExclusion `json:"exclusions"`
+}
+
+type CleanupRule struct {
+	ID                    string  `json:"id"`
+	Name                  string  `json:"name"`
+	Enabled               bool    `json:"enabled"`
+	LibraryID             string  `json:"libraryId"`
+	MediaType             string  `json:"mediaType"` // "movie" or "show"
+	MinUnwatchedAddedDays int     `json:"minUnwatchedAddedDays"`
+	MinDaysSinceLastView  int     `json:"minDaysSinceLastView"`
+	RequireNoNewEpDays    int     `json:"requireNoNewEpDays"`
+	MinSizeGB             float64 `json:"minSizeGB,omitempty"`
+	MaxSizeGB             float64 `json:"maxSizeGB,omitempty"`
+	WatchScope            string  `json:"watchScope"`           // "any_user" or "owner"
+	RespectShowAddedDate  bool    `json:"respectShowAddedDate"` // false by default so re-imports are evaluated by episode/view dates
+	ProtectMonitored      bool    `json:"protectMonitored"`
+	ArrServiceID          string  `json:"arrServiceId,omitempty"`
+}
+
+type CleanupExclusion struct {
+	MediaServerID string `json:"mediaServerId"`
+	MediaType     string `json:"mediaType"`
+	Title         string `json:"title"`
+	RuleID        string `json:"ruleId,omitempty"` // empty = global exclusion
+	Reason        string `json:"reason,omitempty"`
+	AddedAt       int64  `json:"addedAt"`
 }
 
 type TrackerRule struct {
@@ -128,6 +163,13 @@ func DefaultConfig() Config {
 				Mode:            "any",
 				WarnProgressPct: 70,
 				TrackerRules:    []TrackerRule{},
+			},
+			CleanupRules: CleanupRulesConfig{
+				Enabled:            false,
+				UseTautulliHistory: true,
+				CacheMinutes:       15,
+				Rules:              []CleanupRule{},
+				Exclusions:         []CleanupExclusion{},
 			},
 		},
 		Tabs: []Tab{
@@ -223,6 +265,50 @@ func Normalize(c *Config) {
 		}
 		if r.TrackerRules[i].Hosts == nil {
 			r.TrackerRules[i].Hosts = []string{}
+		}
+	}
+	cr := &c.Settings.CleanupRules
+	if cr.CacheMinutes <= 0 {
+		cr.CacheMinutes = 15
+	}
+	if cr.CacheMinutes > 1440 {
+		cr.CacheMinutes = 1440
+	}
+	if cr.Rules == nil {
+		cr.Rules = []CleanupRule{}
+	}
+	for i := range cr.Rules {
+		if cr.Rules[i].ID == "" {
+			cr.Rules[i].ID = newID()
+		}
+		if cr.Rules[i].MediaType != "show" {
+			cr.Rules[i].MediaType = "movie"
+		}
+		if cr.Rules[i].WatchScope != "owner" {
+			cr.Rules[i].WatchScope = "any_user"
+		}
+		if cr.Rules[i].MinUnwatchedAddedDays < 0 {
+			cr.Rules[i].MinUnwatchedAddedDays = 0
+		}
+		if cr.Rules[i].MinDaysSinceLastView < 0 {
+			cr.Rules[i].MinDaysSinceLastView = 0
+		}
+		if cr.Rules[i].RequireNoNewEpDays < 0 {
+			cr.Rules[i].RequireNoNewEpDays = 0
+		}
+		if cr.Rules[i].MinSizeGB < 0 {
+			cr.Rules[i].MinSizeGB = 0
+		}
+		if cr.Rules[i].MaxSizeGB < 0 {
+			cr.Rules[i].MaxSizeGB = 0
+		}
+	}
+	if cr.Exclusions == nil {
+		cr.Exclusions = []CleanupExclusion{}
+	}
+	for i := range cr.Exclusions {
+		if cr.Exclusions[i].MediaType != "show" {
+			cr.Exclusions[i].MediaType = "movie"
 		}
 	}
 	if c.Tabs == nil {
@@ -375,6 +461,31 @@ func resolveService(svc Service) Service {
 	out.Options = opts
 	out.HasSecrets = nil
 	return out
+}
+
+// FindEnabledByType returns the first enabled service matching svcType with resolved env vars.
+func (s *Store) FindEnabledByType(svcType string) (Service, bool) {
+	c := s.Get()
+	for _, svc := range c.Services {
+		if svc.Type == svcType && svc.Enabled {
+			return resolveService(svc), true
+		}
+	}
+	return Service{}, false
+}
+
+// Update mutates the config in place under lock and persists atomically to config.json.
+func (s *Store) Update(fn func(*Config)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := cloneConfig(s.cfg)
+	fn(&next)
+	Normalize(&next)
+	if err := s.writeAtomic(next); err != nil {
+		return err
+	}
+	s.cfg = cloneConfig(next)
+	return nil
 }
 
 // Replace merges preserved secrets (when UI sends empty or __KEEP__ for a secret key)
