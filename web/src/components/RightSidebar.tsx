@@ -36,15 +36,24 @@ export function RightSidebar({ services, status, sidebar, t, onRefresh }: Props)
   const showDisks = sidebar?.showDisks !== false;
   const showActions = sidebar?.showActions !== false;
 
-  // Prefer Tautulli streams, fallback to Plex
-  const streams: StreamItem[] = [];
+  // Prefer Tautulli streams, fallback to Plex; auto-sort playing -> buffering -> paused
+  const rawStreams: StreamItem[] = [];
   const tautulli = services.find((s) => s.type === 'tautulli' && s.enabled);
   const plex = services.find((s) => s.type === 'plex' && s.enabled);
   if (tautulli && status?.services[tautulli.id]?.stats?.streams?.length) {
-    streams.push(...status.services[tautulli.id].stats!.streams!);
+    rawStreams.push(...status.services[tautulli.id].stats!.streams!);
   } else if (plex && status?.services[plex.id]?.stats?.streams?.length) {
-    streams.push(...status.services[plex.id].stats!.streams!);
+    rawStreams.push(...status.services[plex.id].stats!.streams!);
   }
+  const stateRank = (st?: string) => {
+    const s = (st || '').toLowerCase();
+    if (s === 'playing') return 0;
+    if (s === 'buffering') return 1;
+    return 2;
+  };
+  const streams = [...rawStreams].sort(
+    (a, b) => stateRank(a.state) - stateRank(b.state) || (b.progressPct || 0) - (a.progressPct || 0),
+  );
 
   // Primary Glances node for disks + network
   const glancesSvc =
@@ -92,14 +101,29 @@ export function RightSidebar({ services, status, sidebar, t, onRefresh }: Props)
             )}
           </div>
           {streams.length > 0 ? (
-            streams.slice(0, 2).map((st, idx) => {
+            streams.map((st, idx) => {
               const pct = Math.min(100, Math.max(0, st.progressPct || 0));
               const isPaused = (st.state || '').toLowerCase() === 'paused';
               const elapsed = fmtTime(st.elapsedSec);
               const dur = fmtTime(st.durationSec);
+              const posterSrc = st.thumb && st.thumb.startsWith('/library/metadata/')
+                ? `/api/poster?thumb=${encodeURIComponent(st.thumb)}`
+                : '';
               return (
-                <div class="cmd-np-box" key={idx}>
-                  <div class="cmd-np-poster">{posterMonogram(st.title)}</div>
+                <div class="cmd-np-box" key={`${st.user || ''}-${st.title}-${idx}`}>
+                  <div class="cmd-np-poster" style={{ overflow: 'hidden', position: 'relative' }}>
+                    {posterSrc ? (
+                      <img
+                        src={posterSrc}
+                        alt={st.title}
+                        loading="lazy"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                      />
+                    ) : (
+                      posterMonogram(st.title)
+                    )}
+                  </div>
                   <div class="cmd-np-info">
                     <div class="cmd-np-title" title={st.title}>{st.title}</div>
                     <div class="cmd-np-meta">

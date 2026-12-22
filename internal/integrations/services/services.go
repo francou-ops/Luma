@@ -29,6 +29,7 @@ type Stream struct {
 	Subtitle      string  `json:"subtitle,omitempty"`
 	User          string  `json:"user,omitempty"`
 	Player        string  `json:"player,omitempty"`
+	Thumb         string  `json:"thumb,omitempty"`
 	ProgressPct   float64 `json:"progressPct"`
 	ElapsedSec    int     `json:"elapsedSec,omitempty"`
 	DurationSec   int     `json:"durationSec,omitempty"`
@@ -301,6 +302,8 @@ func fetchPlex(ctx context.Context, c *http.Client, base, token string) Stats {
 		Videos []struct {
 			Title            string `xml:"title,attr"`
 			GrandparentTitle string `xml:"grandparentTitle,attr"`
+			GrandparentThumb string `xml:"grandparentThumb,attr"`
+			Thumb            string `xml:"thumb,attr"`
 			ParentIndex      string `xml:"parentIndex,attr"`
 			Index            string `xml:"index,attr"`
 			Type             string `xml:"type,attr"`
@@ -361,11 +364,16 @@ func fetchPlex(ctx context.Context, c *http.Client, base, token string) Stats {
 				quality += "p"
 			}
 		}
+		thumb := v.GrandparentThumb
+		if thumb == "" {
+			thumb = v.Thumb
+		}
 		out.Streams = append(out.Streams, Stream{
 			Title:       title,
 			Subtitle:    subtitle,
 			User:        v.User.Title,
 			Player:      player,
+			Thumb:       thumb,
 			ProgressPct: pct,
 			ElapsedSec:  v.ViewOffsetMs / 1000,
 			DurationSec: v.DurationMs / 1000,
@@ -398,6 +406,8 @@ func fetchTautulli(ctx context.Context, c *http.Client, base, key string) Stats 
 					FullTitle                 string `json:"full_title"`
 					Title                     string `json:"title"`
 					GrandparentTitle          string `json:"grandparent_title"`
+					GrandparentThumb          string `json:"grandparent_thumb"`
+					Thumb                     string `json:"thumb"`
 					ParentMediaIndex          any    `json:"parent_media_index"`
 					MediaIndex                any    `json:"media_index"`
 					User                      string `json:"user"`
@@ -455,11 +465,16 @@ func fetchTautulli(ctx context.Context, c *http.Client, base, key string) Stats 
 		if kb := toFloat(s.Bandwidth); kb > 0 {
 			bwMbps = float64(int(kb/100.0+0.5)) / 10.0
 		}
+		thumb := s.GrandparentThumb
+		if thumb == "" {
+			thumb = s.Thumb
+		}
 		out.Streams = append(out.Streams, Stream{
 			Title:         title,
 			Subtitle:      subtitle,
 			User:          s.User,
 			Player:        s.Player,
+			Thumb:         thumb,
 			ProgressPct:   toFloat(s.ProgressPercent),
 			ElapsedSec:    int(toFloat(s.ViewOffset) / 1000.0),
 			DurationSec:   int(toFloat(s.Duration) / 1000.0),

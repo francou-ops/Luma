@@ -133,52 +133,73 @@ export function DockerView({ services, status, t }: Props) {
           </p>
         </div>
       ) : (
-        <div class="cmd-docker-grid">
-          {filtered.map((c) => {
-            const fakeSvc = {
-              id: c.name,
-              name: c.name,
-              url: '',
-              tabId: '',
-              groupId: '',
-              order: 0,
-              enabled: true,
-              type: c.iconKey,
-              icon: c.iconKey,
-              options: {},
-            } as Service;
-            const memPct = c.memoryMB ? Math.min(100, (c.memoryMB / maxMemMB) * 100) : 0;
-            return (
-              <div class={`cmd-dcard${c.running ? '' : ' stopped'}`} key={`${c.host}:${c.name}`}>
-                <div class="cmd-dtop">
-                  <div class="cmd-dicobox">
-                    {c.iconKey === 'luma' || c.name.toLowerCase().includes('luma') ? (
-                      <strong style={{ fontSize: 13, color: 'var(--accent-a)' }}>L</strong>
-                    ) : (
-                      <ServiceIcon service={fakeSvc} />
-                    )}
-                  </div>
-                  <div class="cmd-dinfo">
-                    <div class="cmd-dname">
-                      <span class={`ping-dot ${c.running ? 'online' : 'offline'}`} />
-                      <span class="cmd-dname-txt">{c.name}</span>
-                    </div>
-                    <div class="cmd-dimg mono-num" title={c.image || c.host}>
-                      {c.image || c.host}
-                    </div>
-                  </div>
-                </div>
-                <div class="cmd-bar">
-                  <div class={`cmd-bar-fill${c.running ? ' brand' : ' err'}`} style={{ width: `${memPct}%` }} />
-                </div>
-                <div class="cmd-dfoot">
-                  <span class="mono-num">{c.memoryMB ? `${formatMemMB(c.memoryMB)} RAM` : c.status}</span>
-                  <span>{c.status}</span>
-                </div>
+        Array.from(
+          filtered.reduce((map, c) => {
+            const arr = map.get(c.host) || [];
+            arr.push(c);
+            map.set(c.host, arr);
+            return map;
+          }, new Map<string, typeof filtered>()),
+        ).map(([hostName, hostItems]) => {
+          const hostMem = hostItems.reduce((acc, c) => acc + (c.memoryMB || 0), 0);
+          return (
+            <section class="group-section" key={hostName} style={{ marginTop: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <h2 class="group-title" style={{ margin: 0 }}>{hostName}</h2>
+                <span class="mini-tag mono-num" style={{ fontSize: 11.5 }}>
+                  {hostItems.length} {hostItems.length === 1 ? 'container' : 'containers'}
+                  {hostMem > 0 ? ` · ${formatMemMB(hostMem)}` : ''}
+                </span>
               </div>
-            );
-          })}
-        </div>
+              <div class="cmd-docker-grid">
+                {hostItems.map((c) => {
+                  const fakeSvc = {
+                    id: c.name,
+                    name: c.name,
+                    url: '',
+                    tabId: '',
+                    groupId: '',
+                    order: 0,
+                    enabled: true,
+                    type: c.iconKey,
+                    icon: c.iconKey,
+                    options: {},
+                  } as Service;
+                  const memPct = c.memoryMB ? Math.min(100, (c.memoryMB / maxMemMB) * 100) : 0;
+                  return (
+                    <div class={`cmd-dcard${c.running ? '' : ' stopped'}`} key={`${c.host}:${c.name}`}>
+                      <div class="cmd-dtop">
+                        <div class="cmd-dicobox">
+                          {c.iconKey === 'luma' || c.name.toLowerCase().includes('luma') ? (
+                            <strong style={{ fontSize: 13, color: 'var(--accent-a)' }}>L</strong>
+                          ) : (
+                            <ServiceIcon service={fakeSvc} />
+                          )}
+                        </div>
+                        <div class="cmd-dinfo">
+                          <div class="cmd-dname">
+                            <span class={`ping-dot ${c.running ? 'online' : 'offline'}`} />
+                            <span class="cmd-dname-txt">{c.name}</span>
+                          </div>
+                          <div class="cmd-dimg mono-num" title={c.image || c.host}>
+                            {c.image || c.host}
+                          </div>
+                        </div>
+                      </div>
+                      <div class="cmd-bar">
+                        <div class={`cmd-bar-fill${c.running ? ' brand' : ' err'}`} style={{ width: `${memPct}%` }} />
+                      </div>
+                      <div class="cmd-dfoot">
+                        <span class="mono-num">{c.memoryMB ? `${formatMemMB(c.memoryMB)} RAM` : c.status}</span>
+                        <span>{c.status}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })
       )}
     </div>
   );

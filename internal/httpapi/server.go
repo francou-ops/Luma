@@ -2,10 +2,13 @@ package httpapi
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 	"sync"
@@ -78,8 +81,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/config/export", s.auth.RequireAuth(s.handleExportConfig))
 	s.mux.HandleFunc("POST /api/config/import", s.auth.RequireAuth(auth.RequireActionHeader(s.handleImportConfig)))
 
-	// Service status, ping, stats, glances, and actions
+	// Service status, ping, stats, glances, poster proxy, and actions
 	s.mux.HandleFunc("GET /api/status", s.auth.RequireAuth(s.handleStatus))
+	s.mux.HandleFunc("GET /api/poster", s.auth.RequireAuth(s.handlePoster))
 	s.mux.HandleFunc("POST /api/services/{id}/action", s.auth.RequireAuth(auth.RequireActionHeader(s.handleServiceAction)))
 
 	// qBittorrent interactive endpoints (strictly manual actions)
@@ -383,6 +387,70 @@ func (s *Server) fetchQBitCardSummary(ctx context.Context, svc config.Service, r
 			{Label: "Reclaimable", Value: formatGB(sum.ReadySizeGB), Accent: accentPos(sum.Ready, "green")},
 		},
 	}
+}
+
+func (s *Server) handlePoster(w http.ResponseWriter, r *http.Request) {
+	thumb := strings.TrimSpace(r.URL.Query().Get("thumb"))
+	// Strict allowlist to prevent SSRF / path traversal
+	if !strings.HasPrefix(thumb, "/library/metadata/") || strings.Contains(thumb, "..") || strings.Contains(thumb, "://") {
+		http.Error(w, "invalid thumb path", http.StatusBadRequest)
+		return
+	}
+	var plexSvc config.Service
+	found := false
+	for _, svc := range s.store.Get().Services {
+		if svc.Type == "plex" && svc.Enabled {
+			if resolved, ok := s.store.FindService(svc.ID); ok {
+				plexSvc = resolved
+				found = true
+				break
+			}
+		}
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	base := strings.TrimRight(plexSvc.Options["apiUrl"], "/")
+	if base == "" {
+		base = strings.TrimRight(plexSvc.URL, "/")
+	}
+	token := plexSvc.Options["token"]
+	if base == "" || token == "" {
+		http.NotFound(w, r)
+		return
+	}
+	target := fmt.Sprintf("%s/photo/:/transcode?width=180&height=270&minSize=1&upscale=1&url=%s", base, url.QueryEscape(thumb))
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		http.Error(w, "request error", http.StatusBadGateway)
+		return
+	}
+	req.Header.Set("X-Plex-Token", token)
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: s.skipTLS},
+		},
+	}
+	resp, err := client.Do(req)
+	if err != nil || resp.StatusCode >= 300 {
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		http.NotFound(w, r)
+		return
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if ct := resp.Header.Get("Content-Type"); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	} else {
+		w.Header().Set("Content-Type", "image/jpeg")
+	}
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	_, _ = io.Copy(w, io.LimitReader(resp.Body, 2<<20))
 }
 
 func (s *Server) handleServiceAction(w http.ResponseWriter, r *http.Request) {

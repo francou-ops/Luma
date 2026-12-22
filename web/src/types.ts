@@ -230,6 +230,7 @@ export interface StreamItem {
   subtitle?: string;
   user?: string;
   player?: string;
+  thumb?: string;
   progressPct: number;
   elapsedSec?: number;
   durationSec?: number;
