@@ -1,0 +1,222 @@
+export interface FieldDef {
+  key: string;
+  label: string;
+  placeholder?: string;
+  kind: 'text' | 'password' | 'select' | 'number';
+  required?: boolean;
+  secret?: boolean;
+  help?: string;
+  options?: { value: string; label: string }[];
+}
+
+export interface IntegrationMeta {
+  type: string;
+  label: string;
+  category: string;
+  description: string;
+  defaultIcon: string;
+  defaultColor: string;
+  hasActions?: boolean;
+  fields: FieldDef[];
+}
+
+export interface TrackerRule {
+  name: string;
+  hosts: string[];
+  minRatio: number;
+  minSeedDays: number;
+  mode: 'any' | 'all';
+}
+
+export interface QBitRulesConfig {
+  minRatio: number;
+  minSeedDays: number;
+  mode: 'any' | 'all';
+  warnProgressPct: number;
+  trackerRules: TrackerRule[];
+}
+
+export interface Settings {
+  title: string;
+  locale: string;
+  theme: 'aurora' | 'ocean' | 'ember' | string;
+  pingIntervalSec: number;
+  statsIntervalSec: number;
+  qbittorrentRules: QBitRulesConfig;
+}
+
+export interface Tab {
+  id: string;
+  name: string;
+  icon?: string;
+  order: number;
+}
+
+export interface Group {
+  id: string;
+  tabId: string;
+  name: string;
+  columns: number;
+  order: number;
+}
+
+export interface Service {
+  id: string;
+  name: string;
+  description?: string;
+  url: string;
+  pingHost?: string;
+  icon?: string;
+  color?: string;
+  tabId: string;
+  groupId: string;
+  order: number;
+  enabled: boolean;
+  type: string;
+  showInHeader?: boolean;
+  highlight?: boolean;
+  options: Record<string, string>;
+  hasSecrets?: Record<string, boolean>;
+}
+
+export interface AppConfig {
+  settings: Settings;
+  tabs: Tab[];
+  groups: Group[];
+  services: Service[];
+}
+
+export interface PingResult {
+  online: boolean;
+  latencyMs: number;
+}
+
+export interface Metric {
+  label: string;
+  value: string;
+  accent?: string;
+}
+
+export interface StreamItem {
+  title: string;
+  user?: string;
+  progressPct: number;
+  state?: string;
+  mediaType?: string;
+}
+
+export interface ToggleItem {
+  key: string;
+  label: string;
+  enabled: boolean;
+}
+
+export interface ServiceStats {
+  metrics?: Metric[];
+  streams?: StreamItem[];
+  toggles?: ToggleItem[];
+  error?: string;
+}
+
+export interface DiskMetric {
+  mount: string;
+  percent: number;
+  usedGB: number;
+  sizeGB: number;
+}
+
+export interface ContainerInfo {
+  name: string;
+  status: string;
+}
+
+export interface GlancesSnapshot {
+  version: string;
+  cpuPercent: number;
+  cpuHistory?: number[];
+  memPercent: number;
+  memUsedGB: number;
+  memTotalGB: number;
+  memHistory?: number[];
+  tempC: number;
+  tempLabel?: string;
+  tempHistory?: number[];
+  uptime?: string;
+  netRxBps: number;
+  netTxBps: number;
+  netIface?: string;
+  disks?: DiskMetric[];
+  containers?: ContainerInfo[];
+  error?: string;
+}
+
+export interface ServiceStatus {
+  id: string;
+  ping: PingResult;
+  stats?: ServiceStats;
+  glances?: GlancesSnapshot;
+}
+
+export interface StatusResponse {
+  services: Record<string, ServiceStatus>;
+  timestamp: number;
+}
+
+export type TorrentStatusGroup = 'ready' | 'progress' | 'early' | 'downloading' | 'paused' | 'error';
+
+export interface EvaluatedTorrent {
+  hash: string;
+  name: string;
+  sizeBytes: number;
+  sizeGB: number;
+  ratio: number;
+  seedDays: number;
+  seedingSeconds: number;
+  progress: number;
+  state: string;
+  category: string;
+  trackerHost: string;
+  trackerAlias: string;
+  addedOn: number;
+  completionOn: number;
+  dlSpeed: number;
+  upSpeed: number;
+  numSeeds: number;
+  numLeechs: number;
+  statusGroup: TorrentStatusGroup;
+  ruleName: string;
+  ruleMode: 'any' | 'all';
+  minRatio: number;
+  minSeedDays: number;
+  ratioMet: boolean;
+  timeMet: boolean;
+  ready: boolean;
+  ratioProgress: number;
+  timeProgress: number;
+  overallProgress: number;
+}
+
+export interface TorrentSummary {
+  total: number;
+  ready: number;
+  progress: number;
+  early: number;
+  downloading: number;
+  paused: number;
+  error: number;
+  totalSizeBytes: number;
+  readySizeBytes: number;
+  readySizeGB: number;
+  downloadSpeed: number;
+  uploadSpeed: number;
+}
+
+export interface TorrentsResponse {
+  serviceId: string;
+  serviceName: string;
+  torrents: EvaluatedTorrent[];
+  summary: TorrentSummary;
+  categories: string[];
+  trackers: string[];
+  rules: QBitRulesConfig;
+}

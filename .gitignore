@@ -1,0 +1,22 @@
+# Secrets and local runtime configuration
+.env
+.env.*
+!.env.example
+data/
+config.json
+*.local.json
+
+# Build artifacts
+bin/
+dist/
+web/node_modules/
+web/dist/
+coverage.out
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.log

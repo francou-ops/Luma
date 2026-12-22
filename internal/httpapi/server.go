@@ -1,0 +1,527 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"path"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/francou-ops/dashboard-homelab/internal/auth"
+	"github.com/francou-ops/dashboard-homelab/internal/cache"
+	"github.com/francou-ops/dashboard-homelab/internal/config"
+	"github.com/francou-ops/dashboard-homelab/internal/integrations/glances"
+	"github.com/francou-ops/dashboard-homelab/internal/integrations/ping"
+	"github.com/francou-ops/dashboard-homelab/internal/integrations/qbittorrent"
+	"github.com/francou-ops/dashboard-homelab/internal/integrations/services"
+	"github.com/francou-ops/dashboard-homelab/internal/static"
+)
+
+type Server struct {
+	store   *config.Store
+	auth    *auth.Manager
+	cache   *cache.TTLCache
+	ring    *cache.RingSeries
+	skipTLS bool
+	mux     *http.ServeMux
+}
+
+func NewServer(store *config.Store, authMgr *auth.Manager, skipTLS bool) *Server {
+	s := &Server{
+		store:   store,
+		auth:    authMgr,
+		cache:   cache.NewTTLCache(),
+		ring:    cache.NewRingSeries(48),
+		skipTLS: skipTLS,
+		mux:     http.NewServeMux(),
+	}
+	s.routes()
+	return s
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/") {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+	}
+	s.mux.ServeHTTP(w, r)
+}
+
+func (s *Server) routes() {
+	// Unauthenticated healthcheck for Docker
+	s.mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+
+	// Auth endpoints
+	s.mux.HandleFunc("GET /api/auth/status", s.handleAuthStatus)
+	s.mux.HandleFunc("POST /api/auth/login", auth.RequireActionHeader(s.handleLogin))
+	s.mux.HandleFunc("POST /api/auth/logout", auth.RequireActionHeader(s.handleLogout))
+
+	// Config & catalog
+	s.mux.HandleFunc("GET /api/catalog", s.auth.RequireAuth(s.handleCatalog))
+	s.mux.HandleFunc("GET /api/config", s.auth.RequireAuth(s.handleGetConfig))
+	s.mux.HandleFunc("PUT /api/config", s.auth.RequireAuth(auth.RequireActionHeader(s.handlePutConfig)))
+	s.mux.HandleFunc("GET /api/config/export", s.auth.RequireAuth(s.handleExportConfig))
+	s.mux.HandleFunc("POST /api/config/import", s.auth.RequireAuth(auth.RequireActionHeader(s.handleImportConfig)))
+
+	// Service status, ping, stats, glances, and actions
+	s.mux.HandleFunc("GET /api/status", s.auth.RequireAuth(s.handleStatus))
+	s.mux.HandleFunc("POST /api/services/{id}/action", s.auth.RequireAuth(auth.RequireActionHeader(s.handleServiceAction)))
+
+	// qBittorrent interactive endpoints (strictly manual actions)
+	s.mux.HandleFunc("GET /api/qbittorrent/torrents", s.auth.RequireAuth(s.handleQBitTorrents))
+	s.mux.HandleFunc("POST /api/qbittorrent/torrents/stop", s.auth.RequireAuth(auth.RequireActionHeader(s.handleQBitAction("stop"))))
+	s.mux.HandleFunc("POST /api/qbittorrent/torrents/start", s.auth.RequireAuth(auth.RequireActionHeader(s.handleQBitAction("start"))))
+	s.mux.HandleFunc("POST /api/qbittorrent/torrents/delete", s.auth.RequireAuth(auth.RequireActionHeader(s.handleQBitDelete)))
+
+	// Embedded SPA static files
+	dist, err := static.Dist()
+	if err == nil {
+		fileServer := http.FileServer(http.FS(dist))
+		s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/api/") {
+				writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+				return
+			}
+			clean := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+			if clean != "" {
+				if info, err := fs.Stat(dist, clean); err == nil && !info.IsDir() {
+					if strings.HasPrefix(clean, "assets/") {
+						w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+					}
+					fileServer.ServeHTTP(w, r)
+					return
+				}
+			}
+			// SPA fallback to index.html
+			data, err := fs.ReadFile(dist, "index.html")
+			if err != nil {
+				http.Error(w, "frontend not built", http.StatusServiceUnavailable)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write(data)
+		})
+	}
+}
+
+func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"pinEnabled":    s.auth.Enabled(),
+		"authenticated": s.auth.IsAuthenticated(r),
+	})
+}
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	if !s.auth.Enabled() {
+		writeJSON(w, http.StatusOK, map[string]any{"authenticated": true})
+		return
+	}
+	var body struct {
+		PIN string `json:"pin"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return
+	}
+	ok, retryAfter := s.auth.CheckPIN(auth.ClientIP(r), body.PIN)
+	if !ok {
+		if retryAfter > 0 {
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{
+				"error":         "too many attempts",
+				"retryAfterSec": retryAfter,
+			})
+			return
+		}
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid pin"})
+		return
+	}
+	s.auth.SetSessionCookie(w)
+	writeJSON(w, http.StatusOK, map[string]any{"authenticated": true})
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, _ *http.Request) {
+	s.auth.ClearSessionCookie(w)
+	writeJSON(w, http.StatusOK, map[string]any{"authenticated": !s.auth.Enabled()})
+}
+
+func (s *Server) handleCatalog(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, config.Catalog())
+}
+
+func (s *Server) handleGetConfig(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.store.GetMasked(false))
+}
+
+func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
+	var incoming config.Config
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&incoming); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid config payload"})
+		return
+	}
+	if err := s.store.Replace(incoming, false); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save config"})
+		return
+	}
+	s.cache.Clear()
+	writeJSON(w, http.StatusOK, s.store.GetMasked(false))
+}
+
+func (s *Server) handleExportConfig(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Disposition", `attachment; filename="dashboard-homelab-config.json"`)
+	writeJSON(w, http.StatusOK, s.store.GetMasked(true))
+}
+
+func (s *Server) handleImportConfig(w http.ResponseWriter, r *http.Request) {
+	var incoming config.Config
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&incoming); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid import json"})
+		return
+	}
+	if err := s.store.Replace(incoming, true); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to import config"})
+		return
+	}
+	s.cache.Clear()
+	writeJSON(w, http.StatusOK, s.store.GetMasked(false))
+}
+
+type serviceStatusDTO struct {
+	ID      string           `json:"id"`
+	Ping    ping.Result      `json:"ping"`
+	Stats   *services.Stats  `json:"stats,omitempty"`
+	Glances *glances.Snapshot `json:"glances,omitempty"`
+}
+
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	cfg := s.store.Get()
+	force := r.URL.Query().Get("force") == "1"
+	pingTTL := time.Duration(cfg.Settings.PingIntervalSec) * time.Second
+	statsTTL := time.Duration(cfg.Settings.StatsIntervalSec) * time.Second
+
+	enabled := make([]config.Service, 0, len(cfg.Services))
+	for _, svc := range cfg.Services {
+		if svc.Enabled {
+			enabled = append(enabled, svc)
+		}
+	}
+
+	results := make(map[string]serviceStatusDTO, len(enabled))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 6) // bound concurrency to stay ultra-light
+
+	for _, svc := range enabled {
+		resolved, ok := s.store.FindService(svc.ID)
+		if !ok {
+			continue
+		}
+		wg.Add(1)
+		go func(svc config.Service) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			defer cancel()
+
+			dto := serviceStatusDTO{ID: svc.ID}
+
+			// Ping
+			pKey := "ping:" + svc.ID
+			if !force {
+				if v, ok := s.cache.Get(pKey); ok {
+					dto.Ping = v.(ping.Result)
+				} else {
+					p := ping.Check(ctx, svc.URL, svc.PingHost, s.skipTLS)
+					s.cache.Set(pKey, p, pingTTL)
+					dto.Ping = p
+				}
+			} else {
+				p := ping.Check(ctx, svc.URL, svc.PingHost, s.skipTLS)
+				s.cache.Set(pKey, p, pingTTL)
+				dto.Ping = p
+			}
+
+			// Stats / Glances
+			switch svc.Type {
+			case "glances":
+				gKey := "glances:" + svc.ID
+				if !force {
+					if v, ok := s.cache.Get(gKey); ok {
+						gs := v.(glances.Snapshot)
+						dto.Glances = &gs
+						break
+					}
+				}
+				apiURL := svc.Options["apiUrl"]
+				if apiURL == "" {
+					apiURL = svc.URL
+				}
+				var mounts []string
+				if raw := svc.Options["diskMounts"]; raw != "" {
+					mounts = strings.Split(raw, ",")
+				}
+				gs := glances.Fetch(ctx, glances.Options{
+					APIURL:         apiURL,
+					APIVersion:     svc.Options["apiVersion"],
+					DiskMounts:     mounts,
+					Sensor:         svc.Options["sensor"],
+					NetIface:       svc.Options["netIface"],
+					ShowContainers: svc.Options["showContainers"] == "true",
+					ServiceID:      svc.ID,
+					SkipTLS:        s.skipTLS,
+				}, s.ring)
+				s.cache.Set(gKey, gs, statsTTL)
+				dto.Glances = &gs
+			case "link":
+				// Link cards only need ping
+			case "qbittorrent":
+				qKey := "qbit-summary:" + svc.ID
+				if !force {
+					if v, ok := s.cache.Get(qKey); ok {
+						st := v.(services.Stats)
+						dto.Stats = &st
+						break
+					}
+				}
+				st := s.fetchQBitCardSummary(ctx, svc, cfg.Settings.QBitRules)
+				s.cache.Set(qKey, st, statsTTL)
+				dto.Stats = &st
+			default:
+				stKey := "stats:" + svc.ID
+				if !force {
+					if v, ok := s.cache.Get(stKey); ok {
+						st := v.(services.Stats)
+						dto.Stats = &st
+						break
+					}
+				}
+				st := services.FetchStats(ctx, svc, s.skipTLS)
+				s.cache.Set(stKey, st, statsTTL)
+				dto.Stats = &st
+			}
+
+			mu.Lock()
+			results[svc.ID] = dto
+			mu.Unlock()
+		}(resolved)
+	}
+	wg.Wait()
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"services":  results,
+		"timestamp": time.Now().Unix(),
+	})
+}
+
+func (s *Server) fetchQBitCardSummary(ctx context.Context, svc config.Service, rules config.QBitRulesConfig) services.Stats {
+	base := svc.Options["apiUrl"]
+	if base == "" {
+		base = svc.URL
+	}
+	client := qbittorrent.NewClient(base, svc.Options["username"], svc.Options["password"], s.skipTLS)
+	raw, err := client.ListTorrents(ctx)
+	if err != nil {
+		return services.Stats{Error: err.Error()}
+	}
+	eval := make([]qbittorrent.EvaluatedTorrent, 0, len(raw))
+	for _, t := range raw {
+		eval = append(eval, qbittorrent.Evaluate(t, rules))
+	}
+	sum := qbittorrent.BuildSummary(eval)
+	return services.Stats{
+		Metrics: []services.Metric{
+			{Label: "Total", Value: intStr(sum.Total)},
+			{Label: "Ready", Value: intStr(sum.Ready), Accent: accentPos(sum.Ready, "green")},
+			{Label: "Reclaimable", Value: formatGB(sum.ReadySizeGB), Accent: accentPos(sum.Ready, "green")},
+		},
+	}
+}
+
+func (s *Server) handleServiceAction(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	svc, ok := s.store.FindService(id)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "service not found"})
+		return
+	}
+	var body struct {
+		Action string `json:"action"`
+		Value  bool   `json:"value"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid body"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	if err := services.RunAction(ctx, svc, body.Action, body.Value, s.skipTLS); err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	s.cache.DeletePrefix("stats:" + id)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) qbitClient(id string) (*qbittorrent.Client, config.Service, bool) {
+	svc, ok := s.store.FindQBitService(id)
+	if !ok {
+		return nil, config.Service{}, false
+	}
+	base := svc.Options["apiUrl"]
+	if base == "" {
+		base = svc.URL
+	}
+	return qbittorrent.NewClient(base, svc.Options["username"], svc.Options["password"], s.skipTLS), svc, true
+}
+
+func (s *Server) handleQBitTorrents(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("serviceId")
+	client, svc, ok := s.qbitClient(id)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no qBittorrent service configured"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+
+	raw, err := client.ListTorrents(ctx)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	cfg := s.store.Get()
+	list := make([]qbittorrent.EvaluatedTorrent, 0, len(raw))
+	catSet := map[string]bool{}
+	trackerSet := map[string]bool{}
+	for _, t := range raw {
+		ev := qbittorrent.Evaluate(t, cfg.Settings.QBitRules)
+		list = append(list, ev)
+		if ev.Category != "" {
+			catSet[ev.Category] = true
+		}
+		if ev.TrackerAlias != "" {
+			trackerSet[ev.TrackerAlias] = true
+		}
+	}
+	cats := keys(catSet)
+	trackers := keys(trackerSet)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"serviceId":  svc.ID,
+		"serviceName": svc.Name,
+		"torrents":   list,
+		"summary":    qbittorrent.BuildSummary(list),
+		"categories": cats,
+		"trackers":   trackers,
+		"rules":      cfg.Settings.QBitRules,
+	})
+}
+
+func (s *Server) handleQBitAction(action string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			ServiceID string   `json:"serviceId"`
+			Hashes    []string `json:"hashes"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid body"})
+			return
+		}
+		client, svc, ok := s.qbitClient(body.ServiceID)
+		if !ok {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "no qBittorrent service configured"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+		defer cancel()
+		var err error
+		if action == "stop" {
+			err = client.Stop(ctx, body.Hashes)
+		} else {
+			err = client.Start(ctx, body.Hashes)
+		}
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		s.cache.DeletePrefix("qbit-summary:" + svc.ID)
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	}
+}
+
+func (s *Server) handleQBitDelete(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ServiceID   string   `json:"serviceId"`
+		Hashes      []string `json:"hashes"`
+		DeleteFiles bool     `json:"deleteFiles"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid body"})
+		return
+	}
+	if len(body.Hashes) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no torrents selected"})
+		return
+	}
+	client, svc, ok := s.qbitClient(body.ServiceID)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no qBittorrent service configured"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	if err := client.Delete(ctx, body.Hashes, body.DeleteFiles); err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	s.cache.DeletePrefix("qbit-summary:" + svc.ID)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":      "ok",
+		"deleted":     len(body.Hashes),
+		"deleteFiles": body.DeleteFiles,
+	})
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func keys(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	// simple insertion sort to avoid extra import
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0 && out[j] < out[j-1]; j-- {
+			out[j], out[j-1] = out[j-1], out[j]
+		}
+	}
+	return out
+}
+
+func intStr(n int) string {
+	b, _ := json.Marshal(n)
+	return string(b)
+}
+
+func accentPos(n int, c string) string {
+	if n > 0 {
+		return c
+	}
+	return ""
+}
+
+func formatGB(gb float64) string {
+	s := fmt.Sprintf("%.2f", gb)
+	s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
+	return s + " GB"
+}

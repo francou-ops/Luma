@@ -1,0 +1,537 @@
+package services
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/francou-ops/dashboard-homelab/internal/config"
+)
+
+type Metric struct {
+	Label  string `json:"label"`
+	Value  string `json:"value"`
+	Accent string `json:"accent,omitempty"` // "green", "amber", "red", "blue"
+}
+
+type Stream struct {
+	Title       string  `json:"title"`
+	User        string  `json:"user,omitempty"`
+	ProgressPct float64 `json:"progressPct"`
+	State       string  `json:"state,omitempty"`
+	MediaType   string  `json:"mediaType,omitempty"`
+}
+
+type Toggle struct {
+	Key     string `json:"key"`
+	Label   string `json:"label"`
+	Enabled bool   `json:"enabled"`
+}
+
+type Stats struct {
+	Metrics []Metric `json:"metrics,omitempty"`
+	Streams []Stream `json:"streams,omitempty"`
+	Toggles []Toggle `json:"toggles,omitempty"`
+	Error   string   `json:"error,omitempty"`
+}
+
+func httpClient(skipTLS bool) *http.Client {
+	return &http.Client{
+		Timeout: 4500 * time.Millisecond,
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: skipTLS},
+		},
+	}
+}
+
+func apiBase(svc config.Service) string {
+	if u := strings.TrimSpace(svc.Options["apiUrl"]); u != "" {
+		return strings.TrimRight(u, "/")
+	}
+	return strings.TrimRight(strings.TrimSpace(svc.URL), "/")
+}
+
+func FetchStats(ctx context.Context, svc config.Service, skipTLS bool) Stats {
+	c := httpClient(skipTLS)
+	base := apiBase(svc)
+	if base == "" {
+		return Stats{Error: "missing url"}
+	}
+	switch svc.Type {
+	case "radarr":
+		return fetchArr(ctx, c, base, svc.Options["apiKey"], "movie", "Movies")
+	case "sonarr":
+		return fetchArr(ctx, c, base, svc.Options["apiKey"], "series", "Series")
+	case "prowlarr":
+		return fetchProwlarr(ctx, c, base, svc.Options["apiKey"])
+	case "bazarr":
+		return fetchBazarr(ctx, c, base, svc.Options["apiKey"])
+	case "seerr":
+		return fetchSeerr(ctx, c, base, svc.Options["apiKey"])
+	case "maintainerr":
+		return fetchMaintainerr(ctx, c, base, svc.Options["apiKey"])
+	case "tdarr":
+		return fetchTdarr(ctx, c, base)
+	case "plex":
+		return fetchPlex(ctx, c, base, svc.Options["token"])
+	case "tautulli":
+		return fetchTautulli(ctx, c, base, svc.Options["apiKey"])
+	case "adguard":
+		return fetchAdGuard(ctx, c, base, svc.Options["username"], svc.Options["password"])
+	case "arcane":
+		return fetchArcane(ctx, c, base, svc.Options["envId"], svc.Options["apiKey"])
+	case "customapi":
+		return fetchCustomAPI(ctx, c, base, svc.Options["mappings"], svc.Options["bearerToken"])
+	default:
+		return Stats{}
+	}
+}
+
+func doJSON(ctx context.Context, c *http.Client, method, url string, headers map[string]string, body []byte, dst any) error {
+	var rdr io.Reader
+	if body != nil {
+		rdr = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, url, rdr)
+	if err != nil {
+		return err
+	}
+	for k, v := range headers {
+		if v != "" {
+			req.Header.Set(k, v)
+		}
+	}
+	if body != nil && req.Header.Get("Content-Type") == "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	if dst == nil {
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(dst)
+}
+
+func fetchArr(ctx context.Context, c *http.Client, base, key, kind, totalLabel string) Stats {
+	if key == "" {
+		return Stats{Error: "missing apiKey"}
+	}
+	hdr := map[string]string{"X-Api-Key": key}
+	var wanted struct {
+		TotalRecords int `json:"totalRecords"`
+	}
+	var queue struct {
+		TotalRecords int `json:"totalRecords"`
+	}
+	_ = doJSON(ctx, c, http.MethodGet, base+"/api/v3/wanted/missing?pageSize=1", hdr, nil, &wanted)
+	_ = doJSON(ctx, c, http.MethodGet, base+"/api/v3/queue?pageSize=1", hdr, nil, &queue)
+
+	var items []json.RawMessage
+	if err := doJSON(ctx, c, http.MethodGet, base+"/api/v3/"+kind, hdr, nil, &items); err != nil {
+		return Stats{Error: err.Error()}
+	}
+	return Stats{
+		Metrics: []Metric{
+			{Label: "Wanted", Value: strconv.Itoa(wanted.TotalRecords)},
+			{Label: "Queue", Value: strconv.Itoa(queue.TotalRecords), Accent: accentIfPos(queue.TotalRecords, "blue")},
+			{Label: totalLabel, Value: strconv.Itoa(len(items))},
+		},
+	}
+}
+
+func fetchProwlarr(ctx context.Context, c *http.Client, base, key string) Stats {
+	if key == "" {
+		return Stats{Error: "missing apiKey"}
+	}
+	hdr := map[string]string{"X-Api-Key": key}
+	var stats struct {
+		Indexers []struct {
+			NumberOfGrabs   int `json:"numberOfGrabs"`
+			NumberOfQueries int `json:"numberOfQueries"`
+		} `json:"indexers"`
+	}
+	if err := doJSON(ctx, c, http.MethodGet, base+"/api/v1/indexerstats", hdr, nil, &stats); err != nil {
+		return Stats{Error: err.Error()}
+	}
+	var grabs, queries int
+	for _, idx := range stats.Indexers {
+		grabs += idx.NumberOfGrabs
+		queries += idx.NumberOfQueries
+	}
+	return Stats{
+		Metrics: []Metric{
+			{Label: "Grabs", Value: strconv.Itoa(grabs)},
+			{Label: "Queries", Value: strconv.Itoa(queries)},
+			{Label: "Indexers", Value: strconv.Itoa(len(stats.Indexers))},
+		},
+	}
+}
+
+func fetchBazarr(ctx context.Context, c *http.Client, base, key string) Stats {
+	if key == "" {
+		return Stats{Error: "missing apiKey"}
+	}
+	hdr := map[string]string{"X-Api-Key": key}
+	var wanted struct {
+		MissingEpisodes int `json:"missing_episodes"`
+		MissingMovies   int `json:"missing_movies"`
+	}
+	if err := doJSON(ctx, c, http.MethodGet, base+"/api/badges", hdr, nil, &wanted); err != nil {
+		return Stats{Error: err.Error()}
+	}
+	return Stats{
+		Metrics: []Metric{
+			{Label: "Episodes", Value: strconv.Itoa(wanted.MissingEpisodes)},
+			{Label: "Movies", Value: strconv.Itoa(wanted.MissingMovies)},
+		},
+	}
+}
+
+func fetchSeerr(ctx context.Context, c *http.Client, base, key string) Stats {
+	if key == "" {
+		return Stats{Error: "missing apiKey"}
+	}
+	hdr := map[string]string{"X-Api-Key": key}
+	var res struct {
+		Pending    int `json:"pending"`
+		Approved   int `json:"approved"`
+		Available  int `json:"available"`
+		Processing int `json:"processing"`
+	}
+	if err := doJSON(ctx, c, http.MethodGet, base+"/api/v1/request/count", hdr, nil, &res); err != nil {
+		return Stats{Error: err.Error()}
+	}
+	return Stats{
+		Metrics: []Metric{
+			{Label: "Pending", Value: strconv.Itoa(res.Pending), Accent: accentIfPos(res.Pending, "amber")},
+			{Label: "Approved", Value: strconv.Itoa(res.Approved)},
+			{Label: "Available", Value: strconv.Itoa(res.Available), Accent: "green"},
+		},
+	}
+}
+
+func fetchMaintainerr(ctx context.Context, c *http.Client, base, key string) Stats {
+	hdr := map[string]string{}
+	if key != "" {
+		hdr["X-Api-Key"] = key
+	}
+	var colls []struct {
+		Media []json.RawMessage `json:"media"`
+	}
+	if err := doJSON(ctx, c, http.MethodGet, base+"/api/collections", hdr, nil, &colls); err != nil {
+		return Stats{Error: err.Error()}
+	}
+	totalItems := 0
+	for _, col := range colls {
+		totalItems += len(col.Media)
+	}
+	return Stats{
+		Metrics: []Metric{
+			{Label: "Collections", Value: strconv.Itoa(len(colls))},
+			{Label: "Items", Value: strconv.Itoa(totalItems)},
+		},
+	}
+}
+
+func fetchTdarr(ctx context.Context, c *http.Client, base string) Stats {
+	payload := []byte(`{"data":{"collection":"StatisticsJSONDB","mode":"getById","docID":"statistics"}}`)
+	var res struct {
+		Table1Count     int     `json:"table1Count"`
+		Table2Count     int     `json:"table2Count"`
+		TotalTranscode  int     `json:"totalTranscodeCount"`
+		SizeDiffGB      float64 `json:"sizeDiff"`
+	}
+	if err := doJSON(ctx, c, http.MethodPost, base+"/api/v2/cruddb", nil, payload, &res); err != nil {
+		return Stats{Error: err.Error()}
+	}
+	return Stats{
+		Metrics: []Metric{
+			{Label: "Queue", Value: strconv.Itoa(res.Table1Count)},
+			{Label: "Processed", Value: strconv.Itoa(res.Table2Count)},
+			{Label: "Saved", Value: fmt.Sprintf("%.1f GB", res.SizeDiffGB), Accent: "green"},
+		},
+	}
+}
+
+func fetchPlex(ctx context.Context, c *http.Client, base, token string) Stats {
+	if token == "" {
+		return Stats{Error: "missing token"}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/status/sessions", nil)
+	if err != nil {
+		return Stats{Error: err.Error()}
+	}
+	req.Header.Set("X-Plex-Token", token)
+	resp, err := c.Do(req)
+	if err != nil {
+		return Stats{Error: err.Error()}
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode >= 300 {
+		return Stats{Error: fmt.Sprintf("HTTP %d", resp.StatusCode)}
+	}
+	var mc struct {
+		Size int `xml:"size,attr"`
+	}
+	if err := xml.NewDecoder(resp.Body).Decode(&mc); err != nil {
+		return Stats{Error: err.Error()}
+	}
+	return Stats{
+		Metrics: []Metric{
+			{Label: "Streams", Value: strconv.Itoa(mc.Size), Accent: accentIfPos(mc.Size, "amber")},
+		},
+	}
+}
+
+func fetchTautulli(ctx context.Context, c *http.Client, base, key string) Stats {
+	if key == "" {
+		return Stats{Error: "missing apiKey"}
+	}
+	var res struct {
+		Response struct {
+			Data struct {
+				StreamCount string `json:"stream_count"`
+				Sessions    []struct {
+					FullTitle       string `json:"full_title"`
+					User            string `json:"user"`
+					ProgressPercent string `json:"progress_percent"`
+					State           string `json:"state"`
+					MediaType       string `json:"media_type"`
+				} `json:"sessions"`
+			} `json:"data"`
+		} `json:"response"`
+	}
+	u := fmt.Sprintf("%s/api/v2?apikey=%s&cmd=get_activity", base, key)
+	if err := doJSON(ctx, c, http.MethodGet, u, nil, nil, &res); err != nil {
+		return Stats{Error: err.Error()}
+	}
+	data := res.Response.Data
+	out := Stats{
+		Metrics: []Metric{
+			{Label: "Streams", Value: data.StreamCount, Accent: accentIfPos(len(data.Sessions), "amber")},
+		},
+	}
+	for _, s := range data.Sessions {
+		pct, _ := strconv.ParseFloat(s.ProgressPercent, 64)
+		out.Streams = append(out.Streams, Stream{
+			Title:       s.FullTitle,
+			User:        s.User,
+			ProgressPct: pct,
+			State:       s.State,
+			MediaType:   s.MediaType,
+		})
+	}
+	return out
+}
+
+func fetchAdGuard(ctx context.Context, c *http.Client, base, user, pass string) Stats {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/control/status", nil)
+	if err != nil {
+		return Stats{Error: err.Error()}
+	}
+	if user != "" || pass != "" {
+		req.SetBasicAuth(user, pass)
+	}
+	var status struct {
+		ProtectionEnabled bool `json:"protection_enabled"`
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return Stats{Error: err.Error()}
+	}
+	if resp.StatusCode >= 300 {
+		_ = resp.Body.Close()
+		return Stats{Error: fmt.Sprintf("HTTP %d", resp.StatusCode)}
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&status)
+	_ = resp.Body.Close()
+
+	req2, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/control/stats", nil)
+	if user != "" || pass != "" {
+		req2.SetBasicAuth(user, pass)
+	}
+	var st struct {
+		NumDNSQueries   int     `json:"num_dns_queries"`
+		NumBlocked      int     `json:"num_blocked_filtering"`
+		AvgProcessTime  float64 `json:"avg_processing_time"`
+	}
+	resp2, err := c.Do(req2)
+	if err == nil {
+		_ = json.NewDecoder(resp2.Body).Decode(&st)
+		_ = resp2.Body.Close()
+	}
+	pct := 0.0
+	if st.NumDNSQueries > 0 {
+		pct = float64(st.NumBlocked) / float64(st.NumDNSQueries) * 100
+	}
+	return Stats{
+		Metrics: []Metric{
+			{Label: "Queries", Value: strconv.Itoa(st.NumDNSQueries)},
+			{Label: "Blocked", Value: fmt.Sprintf("%.1f%%", pct), Accent: "green"},
+			{Label: "Latency", Value: fmt.Sprintf("%.1f ms", st.AvgProcessTime*1000)},
+		},
+		Toggles: []Toggle{
+			{Key: "protection", Label: "Protection", Enabled: status.ProtectionEnabled},
+		},
+	}
+}
+
+func RunAction(ctx context.Context, svc config.Service, action string, value bool, skipTLS bool) error {
+	if svc.Type == "adguard" && action == "protection" {
+		c := httpClient(skipTLS)
+		base := apiBase(svc)
+		body, _ := json.Marshal(map[string]bool{"enabled": value})
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/control/protection", bytes.NewReader(body))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if u, p := svc.Options["username"], svc.Options["password"]; u != "" || p != "" {
+			req.SetBasicAuth(u, p)
+		}
+		resp, err := c.Do(req)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode >= 300 {
+			return fmt.Errorf("adguard returned HTTP %d", resp.StatusCode)
+		}
+		return nil
+	}
+	return errors.New("unsupported action for service")
+}
+
+func fetchArcane(ctx context.Context, c *http.Client, base, envID, key string) Stats {
+	if envID == "" {
+		envID = "0"
+	}
+	hdr := map[string]string{}
+	if key != "" {
+		hdr["X-API-Key"] = key
+	}
+	var res struct {
+		RunningContainers int `json:"runningContainers"`
+		StoppedContainers int `json:"stoppedContainers"`
+		TotalContainers   int `json:"totalContainers"`
+		ImageUpdates      int `json:"imageUpdates"`
+		Data              struct {
+			Running int `json:"running"`
+			Stopped int `json:"stopped"`
+			Total   int `json:"total"`
+			Updates int `json:"image_updates"`
+		} `json:"data"`
+	}
+	path := fmt.Sprintf("%s/api/environments/%s/containers/counts", base, envID)
+	if err := doJSON(ctx, c, http.MethodGet, path, hdr, nil, &res); err != nil {
+		// Fallback to /api/health
+		var health struct {
+			Status string `json:"status"`
+		}
+		if err2 := doJSON(ctx, c, http.MethodGet, base+"/api/health", hdr, nil, &health); err2 != nil {
+			return Stats{Error: err.Error()}
+		}
+		return Stats{Metrics: []Metric{{Label: "Status", Value: health.Status, Accent: "green"}}}
+	}
+	running := res.RunningContainers
+	stopped := res.StoppedContainers
+	total := res.TotalContainers
+	updates := res.ImageUpdates
+	if total == 0 && res.Data.Total > 0 {
+		running = res.Data.Running
+		stopped = res.Data.Stopped
+		total = res.Data.Total
+		updates = res.Data.Updates
+	}
+	return Stats{
+		Metrics: []Metric{
+			{Label: "Running", Value: strconv.Itoa(running), Accent: "green"},
+			{Label: "Stopped", Value: strconv.Itoa(stopped)},
+			{Label: "Total", Value: strconv.Itoa(total)},
+			{Label: "Updates", Value: strconv.Itoa(updates), Accent: accentIfPos(updates, "amber")},
+		},
+	}
+}
+
+func fetchCustomAPI(ctx context.Context, c *http.Client, url, mappings, token string) Stats {
+	hdr := map[string]string{}
+	if token != "" {
+		hdr["Authorization"] = "Bearer " + token
+	}
+	var payload any
+	if err := doJSON(ctx, c, http.MethodGet, url, hdr, nil, &payload); err != nil {
+		return Stats{Error: err.Error()}
+	}
+	lines := strings.Split(mappings, "\n")
+	var metrics []Metric
+	for _, raw := range lines {
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			continue
+		}
+		parts := strings.SplitN(line, ":", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		label := strings.TrimSpace(parts[0])
+		path := strings.TrimSpace(parts[1])
+		val := lookupPath(payload, path)
+		if val != "" {
+			metrics = append(metrics, Metric{Label: label, Value: val})
+		}
+	}
+	return Stats{Metrics: metrics}
+}
+
+func lookupPath(root any, path string) string {
+	cur := root
+	for _, seg := range strings.Split(path, ".") {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return ""
+		}
+		cur, ok = m[seg]
+		if !ok {
+			return ""
+		}
+	}
+	switch v := cur.(type) {
+	case string:
+		return v
+	case float64:
+		if v == float64(int64(v)) {
+			return strconv.FormatInt(int64(v), 10)
+		}
+		return fmt.Sprintf("%.2f", v)
+	case bool:
+		return strconv.FormatBool(v)
+	default:
+		b, err := json.Marshal(v)
+		if err != nil {
+			return ""
+		}
+		return string(b)
+	}
+}
+
+func accentIfPos(n int, color string) string {
+	if n > 0 {
+		return color
+	}
+	return ""
+}

@@ -1,0 +1,60 @@
+{
+  "settings": {
+    "title": "Homelab Dashboard",
+    "locale": "en-US",
+    "theme": "aurora",
+    "pingIntervalSec": 30,
+    "statsIntervalSec": 15,
+    "qbittorrentRules": {
+      "minRatio": 1.0,
+      "minSeedDays": 10,
+      "mode": "any",
+      "warnProgressPct": 70,
+      "trackerRules": [
+        {
+          "name": "Private Tracker Example",
+          "hosts": ["tracker.example.org"],
+          "minRatio": 1.0,
+          "minSeedDays": 10,
+          "mode": "any"
+        }
+      ]
+    }
+  },
+  "tabs": [
+    { "id": "media", "name": "Media", "icon": "film", "order": 0 },
+    { "id": "apps", "name": "Apps", "icon": "grid", "order": 1 },
+    { "id": "system", "name": "System", "icon": "server", "order": 2 },
+    { "id": "monitor", "name": "Monitor", "icon": "activity", "order": 3 }
+  ],
+  "groups": [
+    { "id": "media-servers", "tabId": "media", "name": "Media Servers", "columns": 2, "order": 0 },
+    { "id": "arr", "tabId": "media", "name": "Automation", "columns": 3, "order": 1 },
+    { "id": "downloads", "tabId": "apps", "name": "Files & Downloads", "columns": 2, "order": 0 },
+    { "id": "home-apps", "tabId": "apps", "name": "Home Services", "columns": 3, "order": 1 },
+    { "id": "infra", "tabId": "system", "name": "Infrastructure", "columns": 2, "order": 0 },
+    { "id": "network", "tabId": "system", "name": "Network", "columns": 2, "order": 1 },
+    { "id": "nodes", "tabId": "monitor", "name": "System Metrics", "columns": 3, "order": 0 }
+  ],
+  "services": [
+    {
+      "id": "example-qbit",
+      "name": "qBittorrent",
+      "description": "Configure your URL and credentials in Settings",
+      "url": "http://127.0.0.1:8080",
+      "pingHost": "",
+      "icon": "qbittorrent",
+      "color": "blue",
+      "tabId": "apps",
+      "groupId": "downloads",
+      "order": 0,
+      "enabled": true,
+      "type": "qbittorrent",
+      "showInHeader": false,
+      "options": {
+        "username": "${QBIT_USER}",
+        "password": "${QBIT_PASS}"
+      }
+    }
+  ]
+}

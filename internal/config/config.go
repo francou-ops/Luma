@@ -1,0 +1,403 @@
+package config
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+)
+
+const (
+	KeepSecretSentinel  = "__KEEP__"
+	ClearSecretSentinel = "__CLEAR__"
+)
+
+var secretOptionKeys = map[string]bool{
+	"password":    true,
+	"apiKey":      true,
+	"token":       true,
+	"secret":      true,
+	"bearerToken": true,
+}
+
+var envRefRe = regexp.MustCompile(`^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$`)
+
+type Config struct {
+	Settings Settings  `json:"settings"`
+	Tabs     []Tab     `json:"tabs"`
+	Groups   []Group   `json:"groups"`
+	Services []Service `json:"services"`
+}
+
+type Settings struct {
+	Title            string           `json:"title"`
+	Locale           string           `json:"locale"`
+	Theme            string           `json:"theme"`
+	PingIntervalSec  int              `json:"pingIntervalSec"`
+	StatsIntervalSec int              `json:"statsIntervalSec"`
+	QBitRules        QBitRulesConfig  `json:"qbittorrentRules"`
+}
+
+type QBitRulesConfig struct {
+	MinRatio        float64       `json:"minRatio"`
+	MinSeedDays     float64       `json:"minSeedDays"`
+	Mode            string        `json:"mode"` // "any" or "all"
+	WarnProgressPct float64       `json:"warnProgressPct"`
+	TrackerRules    []TrackerRule `json:"trackerRules"`
+}
+
+type TrackerRule struct {
+	Name        string   `json:"name"`
+	Hosts       []string `json:"hosts"`
+	MinRatio    float64  `json:"minRatio"`
+	MinSeedDays float64  `json:"minSeedDays"`
+	Mode        string   `json:"mode"` // "any" or "all"
+}
+
+type Tab struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Icon  string `json:"icon,omitempty"`
+	Order int    `json:"order"`
+}
+
+type Group struct {
+	ID      string `json:"id"`
+	TabID   string `json:"tabId"`
+	Name    string `json:"name"`
+	Columns int    `json:"columns"`
+	Order   int    `json:"order"`
+}
+
+type Service struct {
+	ID           string            `json:"id"`
+	Name         string            `json:"name"`
+	Description  string            `json:"description,omitempty"`
+	URL          string            `json:"url"`
+	PingHost     string            `json:"pingHost,omitempty"`
+	Icon         string            `json:"icon,omitempty"`
+	Color        string            `json:"color,omitempty"`
+	TabID        string            `json:"tabId"`
+	GroupID      string            `json:"groupId"`
+	Order        int               `json:"order"`
+	Enabled      bool              `json:"enabled"`
+	Type         string            `json:"type"`
+	ShowInHeader bool              `json:"showInHeader,omitempty"`
+	Highlight    bool              `json:"highlight,omitempty"`
+	Options      map[string]string `json:"options,omitempty"`
+	HasSecrets   map[string]bool   `json:"hasSecrets,omitempty"`
+}
+
+func DefaultConfig() Config {
+	return Config{
+		Settings: Settings{
+			Title:            "Homelab Dashboard",
+			Locale:           "es-CL",
+			Theme:            "aurora",
+			PingIntervalSec:  30,
+			StatsIntervalSec: 15,
+			QBitRules: QBitRulesConfig{
+				MinRatio:        1.0,
+				MinSeedDays:     10,
+				Mode:            "any",
+				WarnProgressPct: 70,
+				TrackerRules:    []TrackerRule{},
+			},
+		},
+		Tabs: []Tab{
+			{ID: "media", Name: "Media", Icon: "film", Order: 0},
+			{ID: "apps", Name: "Apps", Icon: "grid", Order: 1},
+			{ID: "system", Name: "System", Icon: "server", Order: 2},
+			{ID: "monitor", Name: "Monitor", Icon: "activity", Order: 3},
+		},
+		Groups: []Group{
+			{ID: "media-main", TabID: "media", Name: "Media Management", Columns: 2, Order: 0},
+			{ID: "arr", TabID: "media", Name: "Automation", Columns: 3, Order: 1},
+			{ID: "files", TabID: "apps", Name: "Files & Downloads", Columns: 2, Order: 0},
+			{ID: "home", TabID: "apps", Name: "Home Services", Columns: 3, Order: 1},
+			{ID: "infra", TabID: "system", Name: "Infrastructure", Columns: 2, Order: 0},
+			{ID: "network", TabID: "system", Name: "Network", Columns: 2, Order: 1},
+			{ID: "metrics", TabID: "monitor", Name: "System Metrics", Columns: 3, Order: 0},
+		},
+		Services: []Service{},
+	}
+}
+
+func Normalize(c *Config) {
+	if c.Settings.Title == "" {
+		c.Settings.Title = "Homelab Dashboard"
+	}
+	if c.Settings.Locale == "" {
+		c.Settings.Locale = "en-US"
+	}
+	if c.Settings.Theme == "" {
+		c.Settings.Theme = "aurora"
+	}
+	if c.Settings.PingIntervalSec < 10 {
+		c.Settings.PingIntervalSec = 30
+	}
+	if c.Settings.StatsIntervalSec < 5 {
+		c.Settings.StatsIntervalSec = 15
+	}
+	r := &c.Settings.QBitRules
+	if r.MinRatio < 0 {
+		r.MinRatio = 0
+	}
+	if r.MinSeedDays < 0 {
+		r.MinSeedDays = 0
+	}
+	if r.Mode != "all" {
+		r.Mode = "any"
+	}
+	if r.WarnProgressPct <= 0 || r.WarnProgressPct >= 100 {
+		r.WarnProgressPct = 70
+	}
+	if r.TrackerRules == nil {
+		r.TrackerRules = []TrackerRule{}
+	}
+	for i := range r.TrackerRules {
+		if r.TrackerRules[i].Mode != "all" {
+			r.TrackerRules[i].Mode = "any"
+		}
+		if r.TrackerRules[i].Hosts == nil {
+			r.TrackerRules[i].Hosts = []string{}
+		}
+	}
+	if c.Tabs == nil {
+		c.Tabs = []Tab{}
+	}
+	if c.Groups == nil {
+		c.Groups = []Group{}
+	}
+	if c.Services == nil {
+		c.Services = []Service{}
+	}
+	for i := range c.Services {
+		if c.Services[i].ID == "" {
+			c.Services[i].ID = newID()
+		}
+		if c.Services[i].Type == "" {
+			c.Services[i].Type = "link"
+		}
+		if c.Services[i].Options == nil {
+			c.Services[i].Options = map[string]string{}
+		}
+		// Never persist transient UI helper map
+		c.Services[i].HasSecrets = nil
+	}
+}
+
+func newID() string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func IsSecretKey(k string) bool {
+	return secretOptionKeys[k]
+}
+
+func IsEnvRef(v string) bool {
+	return envRefRe.MatchString(strings.TrimSpace(v))
+}
+
+// ResolveEnv resolves a single ${ENV_VAR} reference if present.
+func ResolveEnv(v string) string {
+	v = strings.TrimSpace(v)
+	m := envRefRe.FindStringSubmatch(v)
+	if len(m) == 2 {
+		return os.Getenv(m[1])
+	}
+	return v
+}
+
+// Store holds the active config in memory and writes atomically only on explicit Save/Update.
+type Store struct {
+	mu   sync.RWMutex
+	path string
+	cfg  Config
+}
+
+func NewStore(dataDir string) (*Store, error) {
+	if dataDir == "" {
+		dataDir = "./data"
+	}
+	path := filepath.Join(dataDir, "config.json")
+	s := &Store{
+		path: path,
+		cfg:  DefaultConfig(),
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return s, nil
+		}
+		return nil, fmt.Errorf("read config: %w", err)
+	}
+	var loaded Config
+	if err := json.Unmarshal(data, &loaded); err != nil {
+		return nil, fmt.Errorf("parse config: %w", err)
+	}
+	Normalize(&loaded)
+	s.cfg = loaded
+	return s, nil
+}
+
+// Get returns a deep copy of the active config (including internal secrets for backend integrations).
+func (s *Store) Get() Config {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return cloneConfig(s.cfg)
+}
+
+// GetMasked returns a copy safe to send to the browser (inline secrets removed, env refs preserved).
+func (s *Store) GetMasked(stripEnvForExport bool) Config {
+	c := s.Get()
+	for i := range c.Services {
+		svc := &c.Services[i]
+		masked := make(map[string]string, len(svc.Options))
+		has := make(map[string]bool)
+		for k, v := range svc.Options {
+			if IsSecretKey(k) {
+				if v != "" {
+					has[k] = true
+				}
+				if IsEnvRef(v) {
+					masked[k] = v
+				} else if !stripEnvForExport {
+					masked[k] = ""
+				}
+				// On export, omit inline secret values completely.
+				continue
+			}
+			masked[k] = v
+		}
+		svc.Options = masked
+		if !stripEnvForExport && len(has) > 0 {
+			svc.HasSecrets = has
+		}
+	}
+	return c
+}
+
+// FindService returns a single service with resolved environment references for backend use.
+func (s *Store) FindService(id string) (Service, bool) {
+	c := s.Get()
+	for _, svc := range c.Services {
+		if svc.ID == id {
+			return resolveService(svc), true
+		}
+	}
+	return Service{}, false
+}
+
+// FindQBitService returns the first enabled qBittorrent service (or by optional id).
+func (s *Store) FindQBitService(id string) (Service, bool) {
+	c := s.Get()
+	for _, svc := range c.Services {
+		if svc.Type == "qbittorrent" && svc.Enabled && (id == "" || svc.ID == id) {
+			return resolveService(svc), true
+		}
+	}
+	return Service{}, false
+}
+
+func resolveService(svc Service) Service {
+	out := svc
+	out.URL = ResolveEnv(svc.URL)
+	out.PingHost = ResolveEnv(svc.PingHost)
+	opts := make(map[string]string, len(svc.Options))
+	for k, v := range svc.Options {
+		opts[k] = ResolveEnv(v)
+	}
+	out.Options = opts
+	out.HasSecrets = nil
+	return out
+}
+
+// Replace merges preserved secrets (when UI sends empty or __KEEP__ for a secret key)
+// and writes config.json atomically ONLY when called.
+func (s *Store) Replace(incoming Config, isImport bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	existingByID := make(map[string]Service, len(s.cfg.Services))
+	for _, svc := range s.cfg.Services {
+		existingByID[svc.ID] = svc
+	}
+
+	Normalize(&incoming)
+	for i := range incoming.Services {
+		svc := &incoming.Services[i]
+		prev, hadPrev := existingByID[svc.ID]
+		for k := range secretOptionKeys {
+			val, hasKey := svc.Options[k]
+			if !hasKey || val == "" || val == KeepSecretSentinel {
+				if !isImport && hadPrev {
+					if oldVal, ok := prev.Options[k]; ok && oldVal != "" {
+						svc.Options[k] = oldVal
+						continue
+					}
+				}
+				delete(svc.Options, k)
+			} else if val == ClearSecretSentinel {
+				delete(svc.Options, k)
+			}
+		}
+	}
+
+	if err := s.writeAtomic(incoming); err != nil {
+		return err
+	}
+	s.cfg = cloneConfig(incoming)
+	return nil
+}
+
+func (s *Store) writeAtomic(cfg Config) error {
+	dir := filepath.Dir(s.path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("mkdir data dir: %w", err)
+	}
+	b, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal config: %w", err)
+	}
+	tmp := filepath.Join(dir, ".config.json.tmp")
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fmt.Errorf("open temp config: %w", err)
+	}
+	if _, err := f.Write(b); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return fmt.Errorf("write temp config: %w", err)
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return fmt.Errorf("fsync temp config: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("close temp config: %w", err)
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("rename temp config: %w", err)
+	}
+	return nil
+}
+
+func cloneConfig(c Config) Config {
+	b, _ := json.Marshal(c)
+	var out Config
+	_ = json.Unmarshal(b, &out)
+	Normalize(&out)
+	return out
+}

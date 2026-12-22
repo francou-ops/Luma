@@ -1,0 +1,29 @@
+services:
+  dashboard-homelab:
+    build: .
+    # Once published to GHCR, you can swap `build: .` for:
+    # image: ghcr.io/francou-ops/dashboard-homelab:latest
+    container_name: dashboard-homelab
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 64m
+    cpus: "0.50"
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "1"
+    healthcheck:
+      test: ["CMD", "/dashboard-homelab", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
