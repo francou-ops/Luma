@@ -453,6 +453,7 @@ func loadPlexLibraryItems(ctx context.Context, c *http.Client, base string, hdr 
 				ViewCount       int    `json:"viewCount"`
 				LeafCount       int    `json:"leafCount"`
 				ViewedLeafCount int    `json:"viewedLeafCount"`
+				GUIDString      string `json:"guid"`
 				Guid            []struct {
 					ID string `json:"id"`
 				} `json:"Guid"`
