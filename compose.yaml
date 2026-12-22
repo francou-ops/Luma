@@ -1,9 +1,9 @@
 services:
-  dashboard-homelab:
+  luma:
     build: .
-    # Once published to GHCR, you can swap `build: .` for:
-    # image: ghcr.io/francou-ops/dashboard-homelab:latest
-    container_name: dashboard-homelab
+    # To pull the prebuilt multi-arch image from GHCR instead of building locally:
+    # image: ghcr.io/francou-ops/luma:latest
+    container_name: luma
     restart: unless-stopped
     read_only: true
     tmpfs:
