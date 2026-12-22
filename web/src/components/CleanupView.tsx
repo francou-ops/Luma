@@ -437,7 +437,7 @@ export function CleanupView({ t, onOpenRules }: Props) {
       ) : (
         <>
           {/* Desktop Table */}
-          <div class="table-wrap">
+          <div class="table-card">
             <table class="qbit-table">
               <thead>
                 <tr>
@@ -451,11 +451,11 @@ export function CleanupView({ t, onOpenRules }: Props) {
                       }}
                     />
                   </th>
-                  {sortTh('title', 'Título')}
+                  {sortTh('title', t.colTitle)}
                   <th>{t.colStatus}</th>
                   {sortTh('sizeBytes', t.colSize)}
-                  {sortTh('daysSinceAdded', 'Agregado')}
-                  {sortTh('daysSinceLastView', 'Últ. vista')}
+                  {sortTh('daysSinceAdded', t.colAdded)}
+                  {sortTh('daysSinceLastView', t.colLastView)}
                   <th style={{ textAlign: 'right' }}>{t.colActions}</th>
                 </tr>
               </thead>
@@ -580,7 +580,7 @@ export function CleanupView({ t, onOpenRules }: Props) {
                   <div class="t-stats-grid">
                     <div class="t-stat-cell">
                       <div class="prog-line">
-                        <span style={{ color: 'var(--text-muted)' }}>Agregado</span>
+                        <span style={{ color: 'var(--text-muted)' }}>{t.colAdded}</span>
                         <strong class="mono-num">{it.daysSinceAdded} / {maxAdded}d</strong>
                       </div>
                       <div class="prog-track">
@@ -589,7 +589,7 @@ export function CleanupView({ t, onOpenRules }: Props) {
                     </div>
                     <div class="t-stat-cell">
                       <div class="prog-line">
-                        <span style={{ color: 'var(--text-muted)' }}>Últ. vista</span>
+                        <span style={{ color: 'var(--text-muted)' }}>{t.colLastView}</span>
                         <strong class="mono-num">{it.daysSinceLastView >= 0 ? `${it.daysSinceLastView} / ${maxStale}d` : '—'}</strong>
                       </div>
                       <div class="prog-track">
