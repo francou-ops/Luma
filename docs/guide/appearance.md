@@ -39,8 +39,12 @@ Desde **Settings → Appearance → Layout Mode** (`layoutMode` en `config.json`
 
 En **Settings → Appearance** también puedes:
 
-- Activar o desactivar cada widget de la sidebar derecha (`showNowPlaying`, `hideEmptyStream`, `showDisks`, `showActions`).
+- Activar o desactivar cada widget de la **sidebar derecha** (`showNowPlaying`, `hideEmptyStream`, `showDisks`, `showActions`). Esta sidebar se muestra únicamente cuando **`layoutMode` está en `"command"`**:
+  - **Escritorio (`≥ 1160px`):** fija (`sticky`) a la derecha al cambiar entre pestañas.
+  - **Tablet (`768–1159px`):** se compacta como una tira de 2 tarjetas en la parte superior.
+  - **Móvil (`< 768px`):** muestra solo el widget compacto de *Now Playing* (los discos y acciones rápidas se ocultan para evitar ruido visual) junto a una barra de navegación inferior nativa.
 - Personalizar los 5 colores base de tu propio tema (**Custom Theme Studio**: `Background`, `Card Surface`, `Primary Accent`, `Secondary Accent`, `Text Color`), guardados únicamente en `data/config.json` (sin base de datos).
+  - Si defines `customTheme.accent`, tiene prioridad sobre el selector rápido de **Custom Accent Color** (`accent`).
 
 ![Modo Tiles en escritorio](/screenshots/dashboard-tiles.png)
 
@@ -48,7 +52,7 @@ En **Settings → Appearance** también puedes:
 
 ## Opciones de diseño en vivo
 
-- **Custom Accent Color:** sobrescribe el color de acento principal del tema seleccionado.
+- **Custom Accent Color:** sobrescribe el color de acento principal del tema seleccionado (salvo que `customTheme.accent` esté definido).
 - **Card Style:** `Glass` (translúcido con blur), `Solid`, `Minimal` o `Bento`.
 - **Density:** `Compact`, `Comfortable` o `Spacious`.
 - **Corner Radius:** `Sharp`, `Rounded` (16 px) o `Pill`.

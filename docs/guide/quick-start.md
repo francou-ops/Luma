@@ -62,7 +62,7 @@ docker compose up -d --build
 1. Abre `http://<tu-host>:3000`.
 2. Haz clic en el icono **Settings (⚙)** en la esquina superior derecha.
 3. Ve a **Services → + Add Service / Integration** y elige tus servicios.
-4. Personaliza el tema, estilo de tarjetas, idioma (`ES`/`EN`) y las reglas de qBittorrent desde la misma ventana.
+4. Personaliza el **modo de diseño** (`Classic`, `Tiles` o `Command`), tema, widgets de la sidebar derecha, **Custom Theme Studio**, idioma (`ES`/`EN`), y las reglas de **qBittorrent**, **Docker** y **Cleanup** desde la misma ventana.
 
 ## Variables de entorno
 

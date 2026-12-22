@@ -34,7 +34,9 @@ features:
 
 ## Vista previa
 
-![Luma Dashboard — Tema Obsidian](/screenshots/dashboard-obsidian.png)
+![Luma Dashboard — Modo Command (Sobrio + Sidebar derecha fija)](/screenshots/dashboard-command.png)
+
+![Pestaña Docker dedicada](/screenshots/docker-desktop.png)
 
 ## Arranque rápido en 1 minuto
 

@@ -17,6 +17,7 @@ export default defineConfig({
       { text: 'Inicio', link: '/' },
       { text: 'Quick Start', link: '/guide/quick-start' },
       { text: 'Integraciones', link: '/guide/integrations' },
+      { text: 'Docker', link: '/guide/docker' },
       { text: 'qBittorrent', link: '/guide/qbittorrent' },
       { text: 'Cleanup', link: '/guide/cleanup' },
       { text: 'Seguridad', link: '/guide/security' }
@@ -32,6 +33,7 @@ export default defineConfig({
         text: 'Guías',
         items: [
           { text: 'Integraciones', link: '/guide/integrations' },
+          { text: 'Docker', link: '/guide/docker' },
           { text: 'qBittorrent', link: '/guide/qbittorrent' },
           { text: 'Cleanup / Limpieza', link: '/guide/cleanup' },
           { text: 'Personalización y Temas', link: '/guide/appearance' },

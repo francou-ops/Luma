@@ -28,6 +28,7 @@ Cuando configuras la variable de entorno `DASHBOARD_PIN`:
   - `Referrer-Policy: no-referrer`
 - Las respuestas de `/api/*` añaden además `Cache-Control: no-store`.
 - En qBittorrent, las URLs completas de trackers (con *passkeys*) se sanitizan en el servidor y nunca salen al cliente.
+- En **Cleanup**, el borrado también es 100% manual con confirmación explícita, y `/api/cleanup/proposals` nunca expone correos ni nombres de usuario de Plex/Tautulli.
 
 ## Cuidado de SSD / flash (cero escrituras constantes)
 

@@ -20,8 +20,11 @@ Ships as a single **`FROM scratch` container (~3.2 MB compressed)** that runs in
 
 ## Features
 
-- **100% UI-Configurable (no YAML editing):** Add, edit, reorder, and organize tabs, groups, services, integrations, themes, and qBittorrent rules right from the browser.
-- **6 Curated Themes + Live Customizer:** `Obsidian`, `Aurora`, `Nordic`, `Bento`, `Terminal`, and `Daylight` (light mode) — plus custom accent color, card style (`Glass`, `Solid`, `Minimal`, `Bento`), density, corner radius, header mode, and visibility toggles.
+- **100% UI-Configurable (no YAML editing):** Add, edit, reorder, and organize tabs, groups, services, integrations, themes, right sidebar widgets, and qBittorrent/Cleanup rules right from the browser.
+- **3 Layout Modes (`Classic`, `Tiles`, `Command`):** Switch live between Homepage-style horizontal cards (`classic`), Homarr-style icon bento tiles (`tiles`), and a calm monochrome layout with a **fixed configurable right sidebar** (`command`).
+- **6 Curated Themes + Custom Theme Studio:** `Obsidian`, `Aurora`, `Nordic`, `Bento`, `Terminal`, and `Daylight` (light mode) — plus 5 custom color pickers (`Background`, `Card Surface`, `Primary Accent`, `Secondary Accent`, `Text`), card style (`Glass`, `Solid`, `Minimal`, `Bento`), density, corner radius, and visibility toggles.
+- **Dedicated `Docker` Tab (no Docker socket required):** Automatically appears when **Arcane** or **Glances** (`showContainers: true`) is enabled — shows `Running`, `Updates`, `Stopped`, total RAM, auto-matched service icons, image tags, and RAM usage bars.
+- **Configurable Fixed Right Sidebar (`Command` mode):** Toggle *Now Playing* (with optional auto-hide when idle), *Disk Space* bars, and *Quick Actions* (AdGuard toggle, Tdarr queue, Domain/SSL, network throughput). Adapts into a compact 2-card top strip on tablet and a minimal *Now Playing* card on mobile.
 - **Interactive qBittorrent Manager (v4 & v5):**
   - Color-coded seed status (`Ready`, `In progress`, `Pending`, `Downloading`, `Paused`, `Error`)
   - Editable rules for **minimum ratio**, **minimum seed days**, **`any` (OR) / `all` (AND)** mode, and **warning threshold**
@@ -32,7 +35,7 @@ Ships as a single **`FROM scratch` container (~3.2 MB compressed)** that runs in
   - Reclaimable space summary (GB) across torrents ready to remove
 - **Rich Now Playing Cards (Plex & Tautulli):** Title, episode/subtitle, `Playing` / `Paused` / `Buffering` badge, user, device, `Direct Play` / `Transcode`, resolution, bandwidth (Mbps), elapsed/duration timer, and animated progress bar.
 - **Per-Card Display Toggles:** Independently show/hide ping dot, counters/metrics, live stream cards, or quick action buttons on every service card (great for keeping Plex highlighted while showing full streams only on Tautulli).
-- **Mobile-First Responsive UX:** Collapsible filters, swipeable chip rows, dot-cleaned readable torrent titles, 44px touch targets, bottom-sheet modals, and sticky thumb-friendly bulk action bar.
+- **Mobile-First & Tablet Responsive UX:** Native bottom navigation bar in `Command` mode, 2-column touch tiles, tablet 3-column layout, collapsible filters, swipeable chip rows, dot-cleaned readable torrent titles, 44px touch targets, bottom-sheet modals, and sticky thumb-friendly bulk action bar.
 - **Built-in Bilingual UI (`ES` / `EN`):** Switch between Spanish and English live from **Settings → General**.
 - **Instant Stale-While-Revalidate (SWR) Cache:** Serves `/api/status` in **< 5 ms** from RAM while refreshing stale services asynchronously in the background.
 - **Optional Whole-Dashboard PIN:** Leave `DASHBOARD_PIN` empty for open LAN access, or set a PIN to protect the entire app with a **30-day persistent `HttpOnly` cookie**.

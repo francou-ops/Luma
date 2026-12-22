@@ -135,6 +135,8 @@ Métricas en vivo de CPU, RAM, temperatura, discos, red y contenedores con spark
 | `netIface` | Network interface | `text` | No | No | Ej. `eth0` |
 | `showContainers` | Show containers list | `select` | No | No | `false` (No) / `true` (Yes) |
 
+Cuando `showContainers` está en `true`, Luma también expone opcionalmente los campos `image` y `memoryMB` de cada contenedor para alimentar la [pestaña dedicada **Docker**](/guide/docker) (sin necesidad de montar `/var/run/docker.sock`).
+
 ---
 
 ## Network
