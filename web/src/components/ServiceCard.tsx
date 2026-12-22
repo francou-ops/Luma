@@ -79,6 +79,10 @@ export function ServiceCard({
   const ping = status?.ping;
   const stats = status?.stats;
   const glances = status?.glances;
+  const showMetrics = service.options?.showMetrics !== 'false';
+  const showStreams = service.options?.showStreams !== 'false';
+  const showActions = service.options?.showActions !== 'false';
+  const showPing = service.options?.showPing !== 'false';
 
   const handleToggle = async (e: Event, key: string, current: boolean) => {
     e.preventDefault();
@@ -117,10 +121,12 @@ export function ServiceCard({
             )}
           </div>
         </a>
-        <div class="ping-pill" title={ping ? (ping.online ? `Online (${ping.latencyMs}ms)` : 'Offline') : 'Checking...'}>
-          <span class={`ping-dot ${ping ? (ping.online ? 'online' : 'offline') : ''}`} />
-          {showPingMs && (ping?.online ? `${ping.latencyMs}ms` : ping ? 'off' : '')}
-        </div>
+        {showPing && (
+          <div class="ping-pill" title={ping ? (ping.online ? `Online (${ping.latencyMs}ms)` : 'Offline') : 'Checking...'}>
+            <span class={`ping-dot ${ping ? (ping.online ? 'online' : 'offline') : ''}`} />
+            {showPingMs && (ping?.online ? `${ping.latencyMs}ms` : ping ? 'off' : '')}
+          </div>
+        )}
       </div>
 
       {glances && !glances.error && (
@@ -194,7 +200,7 @@ export function ServiceCard({
 
       {glances?.error && <div class="card-err">Glances: {glances.error}</div>}
 
-      {stats?.metrics && stats.metrics.length > 0 && (
+      {showMetrics && stats?.metrics && stats.metrics.length > 0 && (
         <div class="metrics-row">
           {stats.metrics.map((m) => (
             <div class="metric-box" key={m.label}>
@@ -205,7 +211,7 @@ export function ServiceCard({
         </div>
       )}
 
-      {stats?.streams && stats.streams.length > 0 && (
+      {showStreams && stats?.streams && stats.streams.length > 0 && (
         <div class="stream-list">
           {stats.streams.map((st, idx) => (
             <StreamCard key={idx} stream={st} />
@@ -213,7 +219,7 @@ export function ServiceCard({
         </div>
       )}
 
-      {stats?.toggles && stats.toggles.length > 0 && (
+      {showActions && stats?.toggles && stats.toggles.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {stats.toggles.map((tg) => (
             <div class="toggle-row" key={tg.key}>
@@ -235,7 +241,7 @@ export function ServiceCard({
         </div>
       )}
 
-      {service.type === 'qbittorrent' && onOpenTorrents && (
+      {showActions && service.type === 'qbittorrent' && onOpenTorrents && (
         <button class="btn btn-sm btn-primary" onClick={() => onOpenTorrents(service.id)}>
           Manage Torrents & Seed Rules
         </button>

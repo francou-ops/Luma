@@ -382,9 +382,9 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
                     <input type="checkbox" checked={editingSvc.enabled} onChange={(e) => setEditingSvc({ ...editingSvc, enabled: (e.target as HTMLInputElement).checked })} />
                     Enabled
                   </label>
-                  <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
+                  <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer' }} title="Highlights this card with an amber border & glow">
                     <input type="checkbox" checked={!!editingSvc.highlight} onChange={(e) => setEditingSvc({ ...editingSvc, highlight: (e.target as HTMLInputElement).checked })} />
-                    Highlight
+                    Highlight (amber glow)
                   </label>
                   {editingSvc.type === 'glances' && (
                     <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
@@ -392,6 +392,33 @@ export function SettingsModal({ config, catalog, initialTab = 'services', onPrev
                       Show in Header
                     </label>
                   )}
+                </div>
+                <div class="field full" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--surface-deep)', border: '1px solid var(--border)' }}>
+                  <label style={{ marginBottom: 4 }}>Card Display (choose what to show on this card)</label>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+                    <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer', color: 'var(--text)' }}>
+                      <input type="checkbox" checked={editingSvc.options.showPing !== 'false'} onChange={(e) => setEditingSvc({ ...editingSvc, options: { ...editingSvc.options, showPing: (e.target as HTMLInputElement).checked ? 'true' : 'false' } })} />
+                      Status dot / ping
+                    </label>
+                    {editingSvc.type !== 'link' && editingSvc.type !== 'glances' && (
+                      <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer', color: 'var(--text)' }}>
+                        <input type="checkbox" checked={editingSvc.options.showMetrics !== 'false'} onChange={(e) => setEditingSvc({ ...editingSvc, options: { ...editingSvc.options, showMetrics: (e.target as HTMLInputElement).checked ? 'true' : 'false' } })} />
+                        Counters / metrics
+                      </label>
+                    )}
+                    {(editingSvc.type === 'plex' || editingSvc.type === 'tautulli') && (
+                      <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer', color: 'var(--text)' }}>
+                        <input type="checkbox" checked={editingSvc.options.showStreams !== 'false'} onChange={(e) => setEditingSvc({ ...editingSvc, options: { ...editingSvc.options, showStreams: (e.target as HTMLInputElement).checked ? 'true' : 'false' } })} />
+                        Live Now Playing cards
+                      </label>
+                    )}
+                    {(editingSvc.type === 'adguard' || editingSvc.type === 'qbittorrent') && (
+                      <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer', color: 'var(--text)' }}>
+                        <input type="checkbox" checked={editingSvc.options.showActions !== 'false'} onChange={(e) => setEditingSvc({ ...editingSvc, options: { ...editingSvc.options, showActions: (e.target as HTMLInputElement).checked ? 'true' : 'false' } })} />
+                        Quick action buttons
+                      </label>
+                    )}
+                  </div>
                 </div>
                 {currentMeta?.fields.map((f) => {
                   const isSecretSet = f.secret && editingSvc.hasSecrets?.[f.key] && !editingSvc.options[f.key];
