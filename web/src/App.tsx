@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { api } from './api';
 import { CleanupView } from './components/CleanupView';
 import { DockerView } from './components/DockerView';
+import { NodesPanel } from './components/NodesPanel';
 import { QBitView } from './components/QBitView';
 import { RightSidebar } from './components/RightSidebar';
 import { ServiceCard } from './components/ServiceCard';
@@ -135,18 +136,20 @@ export function App() {
   );
 
   // Count active streams from Tautulli (prefer) or Plex for header badge
-  const activeStreams = useMemo(() => {
-    if (!status || !config) return 0;
+  const streamList = useMemo(() => {
+    if (!status || !config) return [];
     const tautulli = config.services.find((s) => s.type === 'tautulli' && s.enabled);
     if (tautulli && status.services[tautulli.id]?.stats?.streams?.length) {
-      return status.services[tautulli.id].stats!.streams!.length;
+      return status.services[tautulli.id].stats!.streams!;
     }
     const plex = config.services.find((s) => s.type === 'plex' && s.enabled);
     if (plex && status.services[plex.id]?.stats?.streams?.length) {
-      return status.services[plex.id].stats!.streams!.length;
+      return status.services[plex.id].stats!.streams!;
     }
-    return 0;
+    return [];
   }, [status, config]);
+  const pausedStreams = streamList.filter((s) => (s.state || '').toLowerCase() === 'paused').length;
+  const activeStreams = streamList.length - pausedStreams;
 
   const openSettings = (t: SettingsTab = 'appearance') => {
     setSettingsTab(t);
@@ -209,6 +212,12 @@ export function App() {
     config.services.find((s) => s.type === 'glances' && s.enabled && s.showInHeader) ||
     config.services.find((s) => s.type === 'glances' && s.enabled);
   const primaryGlances = primaryGlancesSvc && status?.services[primaryGlancesSvc.id]?.glances;
+  // In Command mode, Glances nodes living in the active tab are rendered as full chart panels
+  const nodeSvcs = isCommand
+    ? config.services
+        .filter((s) => s.type === 'glances' && s.enabled && s.tabId === activeTab)
+        .sort((a, b) => a.order - b.order)
+    : [];
 
   const mainContent = activeTab === CLEANUP_TAB_ID ? (
     <CleanupView
@@ -240,7 +249,7 @@ export function App() {
     </div>
   ) : (
     <>
-      {isCommand && primaryGlances && !primaryGlances.error && (
+      {isCommand && nodeSvcs.length === 0 && primaryGlances && !primaryGlances.error && (
         <div class="cmd-kpi-strip">
           <div class="cmd-kpi-card">
             <div class="cmd-kpi-head">
@@ -265,9 +274,11 @@ export function App() {
           </div>
         </div>
       )}
+      <NodesPanel nodes={nodeSvcs} status={status} t={t} />
       {currentGroups.map((group) => {
         const groupSvcs = config.services
           .filter((s) => s.enabled && s.tabId === activeTab && s.groupId === group.id)
+          .filter((s) => !(isCommand && s.type === 'glances'))
           .sort((a, b) => a.order - b.order);
         if (groupSvcs.length === 0) return null;
         return (
@@ -338,6 +349,9 @@ export function App() {
             {activeStreams > 0 && (
               <span class="cmd-pill ok">● {activeStreams} {activeStreams === 1 ? t.stream : t.streams}</span>
             )}
+            {pausedStreams > 0 && (
+              <span class="cmd-pill warn">⏸ {pausedStreams} {t.streamsPaused}</span>
+            )}
             <div class="clock-time cmd-clock">{timeStr}</div>
             <button class="btn btn-icon" title={t.refresh} onClick={() => loadStatus(true)}>↻</button>
             <button class="btn btn-icon" title={t.settings} onClick={() => openSettings('appearance')}>⚙</button>
@@ -357,6 +371,9 @@ export function App() {
                   <span class="live-stream-pill">
                     ● {activeStreams} {activeStreams === 1 ? t.stream : t.streams}
                   </span>
+                )}
+                {pausedStreams > 0 && (
+                  <span class="live-stream-pill">⏸ {pausedStreams} {t.streamsPaused}</span>
                 )}
               </div>
               <div class="header-actions">

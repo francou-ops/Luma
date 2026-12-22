@@ -95,7 +95,11 @@ export function RightSidebar({ services, status, sidebar, t, onRefresh }: Props)
           <div class="cmd-side-head">
             <span>{t.nowPlaying || 'Now Playing'}</span>
             {streams.length > 0 ? (
-              <span class="cmd-pill ok">Live</span>
+              streams.every((s) => (s.state || '').toLowerCase() === 'paused') ? (
+                <span class="cmd-pill warn">⏸ {t.paused}</span>
+              ) : (
+                <span class="cmd-pill ok">● {t.playing}</span>
+              )
             ) : (
               <span class="cmd-pill">Idle</span>
             )}
@@ -126,6 +130,12 @@ export function RightSidebar({ services, status, sidebar, t, onRefresh }: Props)
                   </div>
                   <div class="cmd-np-info">
                     <div class="cmd-np-title" title={st.title}>{st.title}</div>
+                    {st.subtitle && <div class="cmd-np-sub" title={st.subtitle}>{st.subtitle}</div>}
+                    <div class="cmd-np-state-row">
+                      <span class={`cmd-np-state ${isPaused ? 'paused' : (st.state || '').toLowerCase() === 'buffering' ? 'buffering' : 'playing'}`}>
+                        {isPaused ? `⏸ ${t.paused}` : (st.state || '').toLowerCase() === 'buffering' ? `◌ ${t.buffering}` : `▶ ${t.playing}`}
+                      </span>
+                    </div>
                     <div class="cmd-np-meta">
                       {st.user ? `@${st.user}` : ''}
                       {st.decision ? ` · ${st.decision}` : ''}

@@ -42,7 +42,7 @@ func NewServer(store *config.Store, authMgr *auth.Manager, skipTLS bool) *Server
 		store:      store,
 		auth:       authMgr,
 		cache:      cache.NewTTLCache(),
-		ring:       cache.NewRingSeries(48),
+		ring:       cache.NewRingSeries(120),
 		skipTLS:    skipTLS,
 		mux:        http.NewServeMux(),
 		lastStatus: make(map[string]serviceStatusDTO),

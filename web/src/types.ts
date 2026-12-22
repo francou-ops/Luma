@@ -283,6 +283,8 @@ export interface GlancesSnapshot {
   netRxBps: number;
   netTxBps: number;
   netIface?: string;
+  netRxHistory?: number[];
+  netTxHistory?: number[];
   disks?: DiskMetric[];
   containers?: ContainerInfo[];
   error?: string;

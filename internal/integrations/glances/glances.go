@@ -41,6 +41,8 @@ type Snapshot struct {
 	NetRxBps     float64         `json:"netRxBps"`
 	NetTxBps     float64         `json:"netTxBps"`
 	NetIface     string          `json:"netIface,omitempty"`
+	NetRxHistory []float64       `json:"netRxHistory,omitempty"`
+	NetTxHistory []float64       `json:"netTxHistory,omitempty"`
 	Disks        []DiskMetric    `json:"disks,omitempty"`
 	Containers   []ContainerInfo `json:"containers,omitempty"`
 	Error        string          `json:"error,omitempty"`
@@ -252,6 +254,10 @@ func Fetch(ctx context.Context, opt Options, ring *cache.RingSeries) Snapshot {
 		if snap.TempC > 0 {
 			ring.Push(opt.ServiceID+":temp", snap.TempC)
 		}
+		ring.Push(opt.ServiceID+":rx", snap.NetRxBps)
+		ring.Push(opt.ServiceID+":tx", snap.NetTxBps)
+		snap.NetRxHistory = ring.Values(opt.ServiceID + ":rx")
+		snap.NetTxHistory = ring.Values(opt.ServiceID + ":tx")
 		snap.CPUHistory = ring.Values(opt.ServiceID + ":cpu")
 		snap.MemHistory = ring.Values(opt.ServiceID + ":mem")
 		snap.TempHistory = ring.Values(opt.ServiceID + ":temp")
