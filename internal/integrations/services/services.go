@@ -339,7 +339,10 @@ func fetchPlex(ctx context.Context, c *http.Client, base, token string) Stats {
 		subtitle := v.Year
 		if v.GrandparentTitle != "" {
 			title = v.GrandparentTitle
-			if v.ParentIndex != "" && v.Index != "" {
+			if strings.EqualFold(v.Type, "track") {
+				title = v.Title
+				subtitle = v.GrandparentTitle
+			} else if v.ParentIndex != "" && v.Index != "" {
 				subtitle = fmt.Sprintf("S%02sE%02s · %s", pad2(v.ParentIndex), pad2(v.Index), v.Title)
 			} else {
 				subtitle = v.Title
@@ -405,6 +408,8 @@ func fetchTautulli(ctx context.Context, c *http.Client, base, key string) Stats 
 				Sessions       []struct {
 					FullTitle                 string `json:"full_title"`
 					Title                     string `json:"title"`
+					ParentTitle               string `json:"parent_title"`
+					ParentThumb               string `json:"parent_thumb"`
 					GrandparentTitle          string `json:"grandparent_title"`
 					GrandparentThumb          string `json:"grandparent_thumb"`
 					Thumb                     string `json:"thumb"`
@@ -441,9 +446,22 @@ func fetchTautulli(ctx context.Context, c *http.Client, base, key string) Stats 
 	}
 	out := Stats{Metrics: metrics}
 	for _, s := range data.Sessions {
+		isTrack := strings.EqualFold(s.MediaType, "track")
 		title := s.FullTitle
 		subtitle := ""
-		if s.GrandparentTitle != "" {
+		if isTrack {
+			if s.Title != "" {
+				title = s.Title
+			}
+			var parts []string
+			if s.GrandparentTitle != "" {
+				parts = append(parts, s.GrandparentTitle)
+			}
+			if s.ParentTitle != "" {
+				parts = append(parts, s.ParentTitle)
+			}
+			subtitle = strings.Join(parts, " · ")
+		} else if s.GrandparentTitle != "" {
 			title = s.GrandparentTitle
 			ep := fmt.Sprintf("%v", s.MediaIndex)
 			se := fmt.Sprintf("%v", s.ParentMediaIndex)
@@ -466,7 +484,13 @@ func fetchTautulli(ctx context.Context, c *http.Client, base, key string) Stats 
 			bwMbps = float64(int(kb/100.0+0.5)) / 10.0
 		}
 		thumb := s.GrandparentThumb
-		if thumb == "" {
+		if isTrack {
+			if s.ParentThumb != "" {
+				thumb = s.ParentThumb
+			} else if s.Thumb != "" {
+				thumb = s.Thumb
+			}
+		} else if thumb == "" {
 			thumb = s.Thumb
 		}
 		out.Streams = append(out.Streams, Stream{

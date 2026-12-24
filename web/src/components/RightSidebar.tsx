@@ -108,14 +108,15 @@ export function RightSidebar({ services, status, sidebar, t, onRefresh }: Props)
             streams.map((st, idx) => {
               const pct = Math.min(100, Math.max(0, st.progressPct || 0));
               const isPaused = (st.state || '').toLowerCase() === 'paused';
+              const isMusic = (st.mediaType || '').toLowerCase() === 'track';
               const elapsed = fmtTime(st.elapsedSec);
               const dur = fmtTime(st.durationSec);
               const posterSrc = st.thumb && st.thumb.startsWith('/library/metadata/')
                 ? `/api/poster?thumb=${encodeURIComponent(st.thumb)}`
                 : '';
               return (
-                <div class="cmd-np-box" key={`${st.user || ''}-${st.title}-${idx}`}>
-                  <div class="cmd-np-poster" style={{ overflow: 'hidden', position: 'relative' }}>
+                <div class={`cmd-np-box${isMusic ? ' cmd-np-music' : ''}`} key={`${st.user || ''}-${st.title}-${idx}`}>
+                  <div class={`cmd-np-poster${isMusic ? ' music' : ''}`} style={{ overflow: 'hidden', position: 'relative' }}>
                     {posterSrc ? (
                       <img
                         src={posterSrc}
@@ -125,7 +126,7 @@ export function RightSidebar({ services, status, sidebar, t, onRefresh }: Props)
                         onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
                       />
                     ) : (
-                      posterMonogram(st.title)
+                      isMusic ? '♪' : posterMonogram(st.title)
                     )}
                   </div>
                   <div class="cmd-np-info">
@@ -135,6 +136,7 @@ export function RightSidebar({ services, status, sidebar, t, onRefresh }: Props)
                       <span class={`cmd-np-state ${isPaused ? 'paused' : (st.state || '').toLowerCase() === 'buffering' ? 'buffering' : 'playing'}`}>
                         {isPaused ? `⏸ ${t.paused}` : (st.state || '').toLowerCase() === 'buffering' ? `◌ ${t.buffering}` : `▶ ${t.playing}`}
                       </span>
+                      {isMusic && <span class="cmd-np-kind music">♪ {t.musicTag}</span>}
                     </div>
                     <div class="cmd-np-meta">
                       {st.user ? `@${st.user}` : ''}
